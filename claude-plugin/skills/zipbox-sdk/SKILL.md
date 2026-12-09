@@ -69,8 +69,8 @@ from zipbox import Zipbox, ZipboxError
 
 zb = Zipbox()                                   # reads ZIPBOX_API_KEY
 # reuse by name; created + ready the first time. The create options (tier,
-# ssh_public_key, mailbox, private) apply only then: an existing box
-# is returned as it is.
+# ssh_public_key, mailbox, private, image_url, the delete deadline) apply only
+# then: an existing box is returned as it is.
 box = zb.sandboxes.get_or_create("worker", tier="m")
 
 # bash -lc; returns, never raises, on non-zero exit
@@ -102,7 +102,7 @@ Other Python calls you will need: `zb.sandboxes.list()`, `get(id)`, `create(name
 `pause`/`resume`), `restart(id)`, `set_tier(id, tier)`, `cancel_transition(id)` (cancels
 a pause/resume/restart/resize/fork still in flight: `"cleared"`, `"cancelling"` or `"none"`;
 `conflict` past the point of no return), `fork(id, name=, source_policy=, private=None)` (a running
-source needs `"pause_and_resume"`; the new box starts public unless `private=True`), `get_fork(child_id)`, `delete(id, archive=None)`; `box.run_code("python",
+source needs `"pause_and_resume"`; the new box starts public unless `private=True`), `get_fork(child_id)`, `delete(id)` (permanent: nothing is kept), `set_deadline(id, ttl_seconds= or delete_at=)` / `clear_deadline(id)` (the server deletes the box then, permanently, no client needed; `conflict` once passed); `box.run_code("python",
 code, cwd=)`; `box.commands.get/events/stdin/close_stdin/signal`;
 `box.files.read/stat/mkdir/move/copy/delete/upload/download`; `box.pty.create()`;
 `box.logs(since="10 min ago", unit=)`; `box.ssh_info()`; `zb.account.balance()`. Every SDK has these
@@ -210,7 +210,7 @@ You are an agent on box A and need a clean machine for a job:
 2. `zipbox sandbox create --name job-1` (or `get_or_create("job-1", tier="m")`).
 3. Run the work there with `exec`; copy results back with `files.read` / `zipbox files cat`.
 4. **Pause it** (`zipbox sandbox pause job-1`) — nothing pauses it for you, and a
-   running box bills by the hour. Delete it if it will never be reused.
+   running box bills by the hour. Delete it if it will never be reused, or create it with a deadline (`ttl_seconds=3600`) the server deletes it at.
 
 Prefer one named box per recurring job; a fresh box per run leaks a reserved address
 and, once used, a mailbox.
@@ -280,7 +280,7 @@ Each error's `docs_url` / `docsUrl` points at the matching section of
 | ------------------------------------------------------ | ---------------------------------------------------------------------------------------------------- |
 | Get started from nothing                               | `references/quickstart.md`                                                                           |
 | Understand keys, revocation, rate limits               | `references/api-keys.md`                                                                             |
-| Create, pause, resume, resize, delete boxes            | `references/lifecycle.md`                                                                            |
+| Create, pause, resume, resize, delete, delete deadline | `references/lifecycle.md`                                                                            |
 | Stream, background, stdin, signals, files, PTY         | `references/box-api.md`                                                                              |
 | Publish a port                                         | `references/previews.md`                                                                             |
 | Fork a box: same files, new name and identity          | `references/fork.md`                                                                                 |

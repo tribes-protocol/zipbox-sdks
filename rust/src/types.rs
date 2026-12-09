@@ -1,6 +1,7 @@
 //! The data types the API returns and accepts.
 
 use std::collections::BTreeMap;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -97,6 +98,10 @@ pub struct SandboxInfo {
     /// plane.
     #[serde(default)]
     pub allowed_actions: Option<Vec<String>>,
+    /// When the server deletes the box (ISO-8601), whatever its state then: within a
+    /// minute of it, and nothing is billed after it. `None`: no deadline.
+    #[serde(default)]
+    pub delete_at: Option<String>,
     /// Undocumented fields of the row.
     #[serde(flatten)]
     pub extra: Map<String, Value>,
@@ -242,6 +247,91 @@ pub struct CreateOptions {
     /// running with its key; call [`crate::Tailscale::connect`] next.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub private: Option<bool>,
+    /// The box's card image on the dashboard: a dashboard icon path
+    /// (`/profile-icon/profile-icon-001.svg` to `-100.svg`) or the URL of an image
+    /// you uploaded on the dashboard (`https://imagedelivery.net/…`). Any other URL
+    /// is refused (400). `None` = no image (the dashboard shows the harness logo).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub image_url: Option<String>,
+    /// A delete deadline: at this time the server deletes the box (within a minute),
+    /// with no client connected, and nothing is billed after it. At least 60 s and
+    /// at most 365 days ahead; sent as ISO-8601 in UTC. Give this or `ttl_seconds`,
+    /// not both ([`crate::ErrorCode::InvalidRequest`]). `None` = no deadline.
+    #[serde(
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "serialize_delete_at"
+    )]
+    pub delete_at: Option<SystemTime>,
+    /// The same deadline in seconds from when the server accepts the create (60 to
+    /// 31 536 000).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ttl_seconds: Option<u64>,
+}
+
+/// Options for [`crate::Sandboxes::set_deadline`]: a delete deadline to set or move.
+/// Give `delete_at` or `ttl_seconds`, not both
+/// ([`crate::ErrorCode::InvalidRequest`]).
+#[derive(Debug, Clone, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DeadlineOptions {
+    /// When the server deletes the box: at least 60 s and at most 365 days ahead.
+    /// Sent as ISO-8601 in UTC.
+    #[serde(
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "serialize_delete_at"
+    )]
+    pub delete_at: Option<SystemTime>,
+    /// The same deadline in seconds from when the server accepts the request (60 to
+    /// 31 536 000).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ttl_seconds: Option<u64>,
+}
+
+/// A box's delete deadline as the server holds it; `delete_at` is `None` when it
+/// has none. Once `delete_at` has passed, it can no longer be moved or removed
+/// ([`crate::ErrorCode::Conflict`]).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct SandboxDeadline {
+    /// When the server deletes the box (ISO-8601), or `None`.
+    #[serde(default)]
+    pub delete_at: Option<String>,
+}
+
+/// `time` as JavaScript's `toISOString()` writes it: UTC, milliseconds, `Z`. A
+/// time before the Unix epoch is written as the epoch (the server refuses it).
+fn iso_millis(time: SystemTime) -> String {
+    let since = time.duration_since(UNIX_EPOCH).unwrap_or_default();
+    let secs = since.as_secs();
+    let days = (secs / 86_400) as i64;
+    let rem = secs % 86_400;
+    // Civil date from days since 1970-01-01 (Howard Hinnant's days_from_civil inverse).
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z.rem_euclid(146_097);
+    let yoe = (doe - doe / 1_460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let day = doy - (153 * mp + 2) / 5 + 1;
+    let month = if mp < 10 { mp + 3 } else { mp - 9 };
+    let year = yoe + era * 400 + i64::from(month <= 2);
+    format!(
+        "{year:04}-{month:02}-{day:02}T{:02}:{:02}:{:02}.{:03}Z",
+        rem / 3_600,
+        rem % 3_600 / 60,
+        rem % 60,
+        since.subsec_millis()
+    )
+}
+
+fn serialize_delete_at<S: serde::Serializer>(
+    value: &Option<SystemTime>,
+    s: S,
+) -> std::result::Result<S::Ok, S::Error> {
+    match value {
+        Some(time) => s.serialize_str(&iso_millis(*time)),
+        None => s.serialize_none(),
+    }
 }
 
 /// How a fork treats its source, for [`ForkOptions::source_policy`].
@@ -379,13 +469,6 @@ pub struct SandboxFork {
     /// Undocumented fields.
     #[serde(flatten)]
     pub extra: Map<String, Value>,
-}
-
-/// Options for [`crate::Sandboxes::delete_with`].
-#[derive(Debug, Clone, Default)]
-pub struct DeleteOptions {
-    /// Keep a recoverable copy for 30 days. `None` = the server default (`true`).
-    pub archive: Option<bool>,
 }
 
 /// Options for [`crate::PtyClient::create`] and [`crate::PtyClient::attach`].
@@ -764,5 +847,36 @@ mod tests {
         assert_eq!(fork.phase, "later_phase");
         assert_eq!(fork.waiting_on.as_deref(), Some("later_wait"));
         assert!(fork.error.is_none());
+    }
+
+    #[test]
+    fn a_system_time_delete_at_is_sent_as_iso_8601() {
+        // 2026-12-05T09:30:15.250Z, and a leap day before 1972's.
+        let at = UNIX_EPOCH + std::time::Duration::from_millis(1_796_463_015_250);
+        assert_eq!(iso_millis(at), "2026-12-05T09:30:15.250Z");
+        assert_eq!(
+            iso_millis(UNIX_EPOCH + std::time::Duration::from_secs(68_169_600)),
+            "1972-02-29T00:00:00.000Z"
+        );
+        let options = CreateOptions {
+            name: Some("demo".into()),
+            delete_at: Some(at),
+            ..CreateOptions::default()
+        };
+        assert_eq!(
+            serde_json::to_value(&options).unwrap(),
+            serde_json::json!({
+                "name": "demo",
+                "deleteAt": "2026-12-05T09:30:15.250Z"
+            })
+        );
+        let ttl = DeadlineOptions {
+            ttl_seconds: Some(120),
+            ..DeadlineOptions::default()
+        };
+        assert_eq!(
+            serde_json::to_value(&ttl).unwrap(),
+            serde_json::json!({ "ttlSeconds": 120 })
+        );
     }
 }

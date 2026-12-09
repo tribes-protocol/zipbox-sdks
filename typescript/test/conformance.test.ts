@@ -9,6 +9,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
 import {
   type CreateSandboxOptions,
+  type DeleteDeadline,
   type ForkSandboxOptions,
   Zipbox,
   ZipboxError
@@ -209,16 +210,29 @@ function optionalArg(args: Record<string, unknown>, key: string): string | undef
   return typeof value === 'string' ? value : undefined
 }
 
+// A fixture's deadline, with `deleteAt` as a native Date (the SDK writes its ISO form).
+function deadlineOptions(args: Record<string, unknown>): DeleteDeadline {
+  const deleteAt = optionalArg(args, 'deleteAt')
+  const ttlSeconds = args.ttlSeconds
+  return {
+    ...(deleteAt === undefined ? {} : { deleteAt: new Date(deleteAt) }),
+    ...(typeof ttlSeconds === 'number' ? { ttlSeconds } : {})
+  }
+}
+
 function createOptions(args: Record<string, unknown>): Omit<CreateSandboxOptions, 'name'> {
   const tier = optionalArg(args, 'tier')
   const sshPublicKey = optionalArg(args, 'sshPublicKey')
+  const imageUrl = optionalArg(args, 'imageUrl')
   const mailbox = args.mailbox
   const privateBox = args.private
   return {
     ...(tier === 's' || tier === 'm' || tier === 'l' ? { tier } : {}),
     ...(sshPublicKey === undefined ? {} : { sshPublicKey }),
     ...(typeof mailbox === 'boolean' ? { mailbox } : {}),
-    ...(typeof privateBox === 'boolean' ? { private: privateBox } : {})
+    ...(typeof privateBox === 'boolean' ? { private: privateBox } : {}),
+    ...(imageUrl === undefined ? {} : { imageUrl }),
+    ...deadlineOptions(args)
   }
 }
 
@@ -272,10 +286,8 @@ async function run(zb: Zipbox, op: string, args: Record<string, unknown>): Promi
       return zb.sandboxes.getFork(arg(args, 'id'))
     case 'sandboxes.setTier':
       return zb.sandboxes.setTier(arg(args, 'id'), arg(args, 'tier') === 'm' ? 'm' : 's')
-    case 'sandboxes.delete': {
-      const archive = args.archive
-      return zb.sandboxes.delete(arg(args, 'id'), typeof archive === 'boolean' ? { archive } : {})
-    }
+    case 'sandboxes.delete':
+      return zb.sandboxes.delete(arg(args, 'id'))
     case 'sandbox.exec':
       return box().exec(arg(args, 'cmd'))
     case 'sandbox.execBackground':
@@ -336,6 +348,10 @@ async function run(zb: Zipbox, op: string, args: Record<string, unknown>): Promi
       return zb.account.whoami()
     case 'sandbox.setPrivate':
       return box().setPrivate(args.enabled === true)
+    case 'sandbox.setDeadline':
+      return box().setDeadline(deadlineOptions(args))
+    case 'sandbox.clearDeadline':
+      return box().clearDeadline()
     case 'tailscale.status':
       return box().tailscale.status()
     case 'tailscale.connect':

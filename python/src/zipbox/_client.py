@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterator, Mapping
+from datetime import datetime
 from pathlib import Path
 from types import TracebackType
 from typing import Any, TypeVar
@@ -19,6 +20,7 @@ from zipbox._models import (
     ForkSourcePolicy,
     Language,
     Preview,
+    SandboxDeadline,
     SandboxDetail,
     SandboxFork,
     SandboxInfo,
@@ -115,6 +117,9 @@ class Sandboxes:
         ssh_public_key: str | None = None,
         mailbox: bool | None = None,
         private: bool | None = None,
+        image_url: str | None = None,
+        delete_at: datetime | str | None = None,
+        ttl_seconds: int | None = None,
     ) -> Sandbox:
         """Create a box and return it once it is ready (no deadline): at once when the
         server bound a booted machine inside the request.
@@ -123,7 +128,17 @@ class Sandboxes:
         the first time the box uses mail. ``private=True`` creates it private
         ("tailnet only"): it is never public, and a private box is not ready until
         it joins your tailnet, so this returns once it is running with its key. Call
-        ``box.tailscale.connect(auth_key)`` next.
+        ``box.tailscale.connect(auth_key)`` next. ``image_url`` sets the box's card image
+        on the dashboard: a dashboard icon path (``/profile-icon/profile-icon-001.svg``
+        to ``-100.svg``) or the URL of an image you uploaded on the dashboard
+        (``https://imagedelivery.net/…``); any other URL is refused (400). By default
+        the box has none.
+
+        ``delete_at`` (a datetime, sent as ISO 8601, or an ISO 8601 string sent as it
+        is) or ``ttl_seconds`` sets a delete deadline: at that time the server deletes
+        the box (within a minute), permanently as ``delete`` does, with no client
+        connected, and nothing is billed after it. Give one, not both
+        (``invalid_request``): at least 60 s and at most 365 days ahead.
         """
         detail = self._client._run(
             self._client._core.create(
@@ -132,6 +147,9 @@ class Sandboxes:
                 ssh_public_key=ssh_public_key,
                 mailbox=mailbox,
                 private=private,
+                image_url=image_url,
+                delete_at=delete_at,
+                ttl_seconds=ttl_seconds,
             )
         )
         return Sandbox(self._client, detail.id, detail)
@@ -144,14 +162,18 @@ class Sandboxes:
         ssh_public_key: str | None = None,
         mailbox: bool | None = None,
         private: bool | None = None,
+        image_url: str | None = None,
+        delete_at: datetime | str | None = None,
+        ttl_seconds: int | None = None,
     ) -> Sandbox:
         """Return the live box named ``name`` (resuming it if paused), or create it with
         these options.
 
-        The options apply only when a box is created. A box that already has this name
-        is returned as it is, even when it differs (another tier, not private): that is
-        not an error and nothing is resized. Check ``box.info.tier`` and call
-        ``set_tier`` if it matters.
+        The options (tier, SSH key, mailbox, private, image, delete deadline) apply only
+        when a box is created. A box that already has this name is returned as it is,
+        even when it differs (another tier, not private, no deadline): that is not an
+        error and nothing is resized or armed. Check ``box.info.tier`` and call
+        ``set_tier``, or ``set_deadline``, if it matters.
         """
         detail = self._client._run(
             self._client._core.get_or_create(
@@ -160,6 +182,9 @@ class Sandboxes:
                 ssh_public_key=ssh_public_key,
                 mailbox=mailbox,
                 private=private,
+                image_url=image_url,
+                delete_at=delete_at,
+                ttl_seconds=ttl_seconds,
             )
         )
         return Sandbox(self._client, detail.id, detail)
@@ -257,13 +282,38 @@ class Sandboxes:
         and error. ``not_found`` when the box was not made by a fork."""
         return self._client._run(self._client._core.get_fork(child_id))
 
-    def delete(self, sandbox_id: str, *, archive: bool | None = None) -> None:
-        """Delete a box. A recoverable copy is kept for 30 days unless ``archive=False``."""
-        self._client._run(self._client._core.delete(sandbox_id, archive))
+    def delete(self, sandbox_id: str) -> None:
+        """Delete a box, permanently and at once: no copy is kept and every stored
+        backup of it is purged. Nothing can be recovered."""
+        self._client._run(self._client._core.delete(sandbox_id))
 
     def set_tier(self, sandbox_id: str, tier: Tier) -> None:
         """Move a box to another tier."""
         self._client._run(self._client._core.lifecycle(sandbox_id, "tier", {"tier": tier}))
+
+    def set_deadline(
+        self,
+        sandbox_id: str,
+        *,
+        delete_at: datetime | str | None = None,
+        ttl_seconds: int | None = None,
+    ) -> SandboxDeadline:
+        """Set or move a box's delete deadline: at that time the server deletes it
+        (within a minute), permanently as ``delete`` does, with no client connected,
+        and nothing is billed after it. Give ``delete_at`` or ``ttl_seconds``. A
+        deadline that has already passed can no longer be moved (``conflict``)."""
+        return self._client._run(
+            self._client._core.set_deadline(
+                sandbox_id,
+                delete_at=delete_at,
+                ttl_seconds=ttl_seconds,
+            )
+        )
+
+    def clear_deadline(self, sandbox_id: str) -> SandboxDeadline:
+        """Remove a box's delete deadline; removing none is not an error. A deadline
+        that has already passed can no longer be removed (``conflict``)."""
+        return self._client._run(self._client._core.clear_deadline(sandbox_id))
 
     def wait_ready(self, sandbox_id: str) -> Sandbox:
         """Block until the box is ready (no deadline). A private box: until it is
@@ -419,13 +469,30 @@ class Sandbox:
         """The fork that is making (or made) this box (``not_found`` if none did)."""
         return self._client.sandboxes.get_fork(self.id)
 
-    def delete(self, *, archive: bool | None = None) -> None:
-        """Delete this box (``archive=False`` skips the recoverable copy)."""
-        self._client.sandboxes.delete(self.id, archive=archive)
+    def delete(self) -> None:
+        """Delete this box, permanently and at once (see ``Sandboxes.delete``)."""
+        self._client.sandboxes.delete(self.id)
 
     def set_tier(self, tier: Tier) -> None:
         """Move this box to another tier."""
         self._client.sandboxes.set_tier(self.id, tier)
+
+    def set_deadline(
+        self,
+        *,
+        delete_at: datetime | str | None = None,
+        ttl_seconds: int | None = None,
+    ) -> SandboxDeadline:
+        """Set or move this box's delete deadline (see ``Sandboxes.set_deadline``)."""
+        return self._client.sandboxes.set_deadline(
+            self.id,
+            delete_at=delete_at,
+            ttl_seconds=ttl_seconds,
+        )
+
+    def clear_deadline(self) -> SandboxDeadline:
+        """Remove this box's delete deadline (see ``Sandboxes.clear_deadline``)."""
+        return self._client.sandboxes.clear_deadline(self.id)
 
     def set_private(self, enabled: bool) -> None:
         """Make the box private ("tailnet only") or public again.
@@ -665,7 +732,8 @@ class Account:
         self._client = client
 
     def whoami(self) -> dict[str, Any]:
-        """Who the key belongs to: ``{"userId": ..., "apiKey": {...}}``."""
+        """Who the key belongs to:
+        ``{"userId": ..., "username": ..., "imageUrl": ..., "apiKey": {...}}``."""
         result: dict[str, Any] = self._client._run(
             self._client._core.control("GET", "/account/whoami")
         )

@@ -13,6 +13,7 @@ import ssl
 import uuid
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
+from datetime import datetime, timezone
 from typing import Any, Literal
 from urllib.parse import quote, urlparse
 
@@ -40,6 +41,7 @@ from zipbox._models import (
     ForkSourcePolicy,
     Language,
     Preview,
+    SandboxDeadline,
     SandboxDetail,
     SandboxFork,
     SandboxInfo,
@@ -50,7 +52,7 @@ from zipbox._models import (
 )
 from zipbox._sse import SseMessage, SseParser
 
-VERSION = "0.2.1"
+VERSION = "0.3.0"
 DEFAULT_API_URL = "https://api.tribes.xyz"
 WORKSPACE = "/root/workspace"
 _USER_AGENT = f"zipbox-python/{VERSION}"
@@ -315,6 +317,33 @@ def _json(response: HttpResponse) -> Any:
 
 def _encode(body: Any) -> bytes:
     return json.dumps(body, separators=(",", ":")).encode()
+
+
+def iso_datetime(value: datetime) -> str:
+    """A datetime as JavaScript's ``toISOString()`` writes it: UTC, milliseconds, ``Z``.
+    A naive datetime is local time, as ``datetime.astimezone`` reads it."""
+    utc = value.astimezone(timezone.utc)
+    return utc.replace(tzinfo=None).isoformat(timespec="milliseconds") + "Z"
+
+
+def deadline_fields(
+    delete_at: datetime | str | None,
+    ttl_seconds: int | None,
+) -> dict[str, Any]:
+    """The delete-deadline fields the caller set, as the API takes them: a datetime as
+    ISO 8601, the rest as given. Nothing is checked or computed here."""
+    body: dict[str, Any] = {}
+    if delete_at is not None:
+        body["deleteAt"] = iso_datetime(delete_at) if isinstance(delete_at, datetime) else delete_at
+    if ttl_seconds is not None:
+        body["ttlSeconds"] = ttl_seconds
+    return body
+
+
+def _deadline(data: Any, what: str) -> SandboxDeadline:
+    if not isinstance(data, dict):
+        raise ZipboxError("unavailable", f"unexpected response for {what}", retryable=False)
+    return SandboxDeadline.from_json(data)
 
 
 def read_claim_stream(response: HttpResponse) -> Op[HttpResponse]:
@@ -868,6 +897,9 @@ class Core:
         ssh_public_key: str | None = None,
         mailbox: bool | None = None,
         private: bool | None = None,
+        image_url: str | None = None,
+        delete_at: datetime | str | None = None,
+        ttl_seconds: int | None = None,
     ) -> Op[SandboxDetail]:
         """Claim a box (idempotent) and return it once it answers: at once when the
         server bound a booted machine inside the request (``ready`` in its answer),
@@ -883,6 +915,9 @@ class Core:
             body["mailbox"] = mailbox
         if private is not None:
             body["private"] = private
+        if image_url is not None:
+            body["imageUrl"] = image_url
+        body.update(deadline_fields(delete_at, ttl_seconds))
         # The answer streamed (conformance README, streamed create); its placed line is
         # never dialled. An unstreamed answer reads as before.
         created = yield from self.control(
@@ -912,10 +947,14 @@ class Core:
         ssh_public_key: str | None = None,
         mailbox: bool | None = None,
         private: bool | None = None,
+        image_url: str | None = None,
+        delete_at: datetime | str | None = None,
+        ttl_seconds: int | None = None,
     ) -> Op[SandboxDetail]:
         """The live box with this name, resumed if paused; created with the options if
         there is none. The options apply only on create: a box that already has this
-        name is returned as it is, even when it differs (another tier, not private)."""
+        name is returned as it is, even when it differs (another tier, not private, no
+        delete deadline)."""
         boxes = yield from self.list_sandboxes()
         for box in boxes:
             if box.name == name and box.status not in _DEAD_STATUSES:
@@ -946,6 +985,9 @@ class Core:
                 ssh_public_key=ssh_public_key,
                 mailbox=mailbox,
                 private=private,
+                image_url=image_url,
+                delete_at=delete_at,
+                ttl_seconds=ttl_seconds,
             )
         )
 
@@ -1105,6 +1147,26 @@ class Core:
         )
         return None
 
+    def set_deadline(
+        self,
+        sandbox_id: str,
+        *,
+        delete_at: datetime | str | None = None,
+        ttl_seconds: int | None = None,
+    ) -> Op[SandboxDeadline]:
+        """PUT /sandbox/:id/deadline with the fields given; the deadline the server holds."""
+        data = yield from self.control(
+            "PUT",
+            f"/sandbox/{quote(sandbox_id, safe='')}/deadline",
+            body=deadline_fields(delete_at, ttl_seconds),
+        )
+        return _deadline(data, "PUT /sandbox/:id/deadline")
+
+    def clear_deadline(self, sandbox_id: str) -> Op[SandboxDeadline]:
+        """DELETE /sandbox/:id/deadline; removing none is not an error."""
+        data = yield from self.control("DELETE", f"/sandbox/{quote(sandbox_id, safe='')}/deadline")
+        return _deadline(data, "DELETE /sandbox/:id/deadline")
+
     # ----------------------------------------------------------------- tailscale
 
     def tailscale_status(self, sandbox_id: str) -> Op[TailscaleStatus | None]:
@@ -1222,11 +1284,10 @@ class Core:
                 if detail.status != "paused":
                     raise error
 
-    def delete(self, sandbox_id: str, archive: bool | None = None) -> Op[None]:
-        """DELETE /sandbox/:id. ``archive=False`` skips the recoverable copy."""
+    def delete(self, sandbox_id: str) -> Op[None]:
+        """DELETE /sandbox/:id, no body: permanent and immediate."""
         self.forget(sandbox_id)
-        body = None if archive is None else {"archiveBeforeDestroy": archive}
-        yield from self.control("DELETE", f"/sandbox/{quote(sandbox_id, safe='')}", body=body)
+        yield from self.control("DELETE", f"/sandbox/{quote(sandbox_id, safe='')}")
         return None
 
     # ---------------------------------------------------------------------- exec

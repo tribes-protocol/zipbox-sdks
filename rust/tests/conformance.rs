@@ -3,12 +3,12 @@
 mod common;
 
 use std::path::PathBuf;
-use std::time::Duration;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use futures::StreamExt;
 use serde_json::{json, Value};
 use zipbox::{
-    CreateOptions, DeleteOptions, Error, ExecEvent, ForkOptions, ForkSourcePolicy, LogOptions,
+    CreateOptions, DeadlineOptions, Error, ExecEvent, ForkOptions, ForkSourcePolicy, LogOptions,
     OutputStream, Signal, Zipbox,
 };
 
@@ -75,13 +75,42 @@ fn fork_options(args: &Value) -> ForkOptions {
     }
 }
 
+// A fixture's `YYYY-MM-DDTHH:MM:SS.mmmZ` as a native SystemTime (the SDK writes its
+// ISO form back).
+fn system_time(iso: &str) -> SystemTime {
+    let num = |range: std::ops::Range<usize>| -> i64 { iso[range].parse().expect("ISO digits") };
+    let (year, month, day) = (num(0..4), num(5..7), num(8..10));
+    // Days since 1970-01-01 (Howard Hinnant's days_from_civil).
+    let y = if month <= 2 { year - 1 } else { year };
+    let era = y.div_euclid(400);
+    let yoe = y - era * 400;
+    let mp = if month > 2 { month - 3 } else { month + 9 };
+    let doy = (153 * mp + 2) / 5 + day - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    let days = era * 146_097 + doe - 719_468;
+    let secs = days * 86_400 + num(11..13) * 3_600 + num(14..16) * 60 + num(17..19);
+    UNIX_EPOCH
+        + Duration::from_millis(u64::try_from(secs * 1_000 + num(20..23)).expect("after 1970"))
+}
+
+fn deadline_options(args: &Value) -> DeadlineOptions {
+    DeadlineOptions {
+        delete_at: args["deleteAt"].as_str().map(system_time),
+        ttl_seconds: args["ttlSeconds"].as_u64(),
+    }
+}
+
 fn create_options(args: &Value) -> CreateOptions {
+    let deadline = deadline_options(args);
     CreateOptions {
         name: args["name"].as_str().map(str::to_string),
         tier: args["tier"].as_str().map(str::to_string),
         ssh_public_key: args["sshPublicKey"].as_str().map(str::to_string),
         mailbox: args["mailbox"].as_bool(),
         private: args["private"].as_bool(),
+        image_url: args["imageUrl"].as_str().map(str::to_string),
+        delete_at: deadline.delete_at,
+        ttl_seconds: deadline.ttl_seconds,
     }
 }
 
@@ -141,12 +170,7 @@ async fn run_op(zb: &Zipbox, op: &str, args: &Value) -> Result<Value, Error> {
         ))),
         "sandboxes.delete" => zb
             .sandboxes()
-            .delete_with(
-                arg(args, "id"),
-                DeleteOptions {
-                    archive: args["archive"].as_bool(),
-                },
-            )
+            .delete(arg(args, "id"))
             .await
             .map(|_| Value::Null),
         "sandboxes.setTier" => zb
@@ -264,6 +288,14 @@ async fn run_op(zb: &Zipbox, op: &str, args: &Value) -> Result<Value, Error> {
             .set_private(args["enabled"].as_bool().expect("enabled"))
             .await
             .map(|_| Value::Null),
+        "sandbox.setDeadline" => Ok(to(serde_json::to_value(
+            zb.sandbox(arg(args, "id"))
+                .set_deadline(deadline_options(args))
+                .await?,
+        ))),
+        "sandbox.clearDeadline" => Ok(to(serde_json::to_value(
+            zb.sandbox(arg(args, "id")).clear_deadline().await?,
+        ))),
         "tailscale.status" => Ok(to(serde_json::to_value(
             zb.sandbox(arg(args, "id")).tailscale().status().await?,
         ))),

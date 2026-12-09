@@ -13,7 +13,7 @@ pub struct Account {
 }
 
 impl Account {
-    /// Who the key belongs to: `{userId, apiKey}` (`GET /account/whoami`).
+    /// Who the key belongs to: `{userId, username, imageUrl, apiKey}` (`GET /account/whoami`).
     pub async fn whoami(&self) -> Result<serde_json::Value> {
         self.client
             .api_json(Method::GET, "/account/whoami", Body::None)

@@ -257,6 +257,20 @@ func TestCreateAtMachineLimitPrintsRemedy(t *testing.T) {
 	}
 }
 
+// --image-url rides the claim body as imageUrl.
+func TestSandboxCreateSendsTheImageURL(t *testing.T) {
+	f := newFakeTailnet(t)
+	h := newHarness(t, f.server.URL, "")
+	h.env["ZIPBOX_API_KEY"] = testKey
+	if code := h.run("sandbox", "create", "--name", "demo", "--private", "--image-url", "/profile-icon/profile-icon-042.svg"); code != 0 {
+		t.Fatalf("exit %d: %s", code, h.err)
+	}
+	claim := f.find("POST", "/sandbox/identity/claim")
+	if claim == nil || claim.body != `{"name":"demo","private":true,"imageUrl":"/profile-icon/profile-icon-042.svg"}` {
+		t.Fatalf("claim %+v", claim)
+	}
+}
+
 func TestNotLoggedIn(t *testing.T) {
 	h := newHarness(t, "http://127.0.0.1:1", "")
 	if code := h.run("sandbox", "list"); code != 1 || !strings.Contains(h.err.String(), "zipbox login") {

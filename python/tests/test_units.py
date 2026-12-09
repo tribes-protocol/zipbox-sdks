@@ -8,6 +8,7 @@ import socket
 import threading
 import time
 from collections.abc import Iterator
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
 import httpx
@@ -140,6 +141,61 @@ def test_a_create_answered_ready_returns_without_a_wait_and_keeps_its_token() ->
     call = box.send(None)
     assert isinstance(call, HttpRequest) and call.url == "https://box--demo.zbox.sh/exec"
     assert call.headers["authorization"] == "Bearer bt_claim"
+
+
+def test_create_sends_image_url_only_when_given() -> None:
+    core = Core(resolve_config("zb_k", "https://api.test", 0))
+    claim = core.create(name="demo", image_url="/profile-icon/profile-icon-042.svg").send(None)
+    assert isinstance(claim, HttpRequest) and claim.body is not None
+    assert json.loads(claim.body) == {
+        "name": "demo",
+        "imageUrl": "/profile-icon/profile-icon-042.svg",
+    }
+    bare = core.create(name="demo").send(None)
+    assert isinstance(bare, HttpRequest) and bare.body is not None
+    assert json.loads(bare.body) == {"name": "demo"}
+
+
+def test_get_or_create_forwards_image_url_when_it_creates() -> None:
+    core = Core(resolve_config("zb_k", "https://api.test", 0))
+    op = core.get_or_create("demo", image_url="https://imagedelivery.net/h/abc/public")
+    listing = op.send(None)
+    assert isinstance(listing, HttpRequest) and listing.url == "https://api.test/sandbox"
+    claim = op.send(HttpResponse(200, {}, b"[]"))
+    assert isinstance(claim, HttpRequest) and claim.body is not None
+    assert json.loads(claim.body) == {
+        "name": "demo",
+        "imageUrl": "https://imagedelivery.net/h/abc/public",
+    }
+
+
+def test_a_datetime_delete_at_is_sent_as_iso_8601() -> None:
+    core = Core(resolve_config("zb_k", "https://api.test", 0))
+    at = datetime(2026, 12, 5, 10, 30, 15, 250_000, tzinfo=timezone(timedelta(hours=1)))
+    claim = core.create(name="demo", delete_at=at).send(None)
+    assert isinstance(claim, HttpRequest) and claim.body is not None
+    assert json.loads(claim.body) == {
+        "name": "demo",
+        "deleteAt": "2026-12-05T09:30:15.250Z",
+    }
+    moved = core.set_deadline("sbx_1", delete_at="2026-12-05T10:30:15+01:00").send(None)
+    assert isinstance(moved, HttpRequest) and moved.body is not None
+    assert moved.method == "PUT" and moved.url == "https://api.test/sandbox/sbx_1/deadline"
+    assert json.loads(moved.body) == {"deleteAt": "2026-12-05T10:30:15+01:00"}
+    ttl = core.set_deadline("sbx_1", ttl_seconds=120).send(None)
+    assert isinstance(ttl, HttpRequest) and ttl.body is not None
+    assert json.loads(ttl.body) == {"ttlSeconds": 120}
+    cleared = core.clear_deadline("sbx_1").send(None)
+    assert isinstance(cleared, HttpRequest)
+    assert cleared.method == "DELETE" and cleared.body is None
+
+
+def test_delete_sends_no_body() -> None:
+    core = Core(resolve_config("zb_k", "https://api.test", 0))
+    deleted = core.delete("sbx_1").send(None)
+    assert isinstance(deleted, HttpRequest)
+    assert deleted.method == "DELETE" and deleted.url == "https://api.test/sandbox/sbx_1"
+    assert deleted.body is None and "content-type" not in deleted.headers
 
 
 @pytest.mark.parametrize(

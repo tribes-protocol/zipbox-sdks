@@ -230,6 +230,10 @@ class SandboxInfo:
     # cancel_transition, fork). A listed verb can still be refused for a reason outside
     # the box: credit, capacity, an argument. None from an older control plane.
     allowed_actions: tuple[str, ...] | None
+    # When the server deletes the box (ISO 8601), whatever its state then: within a
+    # minute of it, and nothing is billed after it. None: no deadline (or an older
+    # control plane).
+    delete_at: str | None
     raw: dict[str, Any] = field(repr=False, compare=False)
 
     @classmethod
@@ -262,6 +266,26 @@ class SandboxInfo:
             allowed_actions=tuple(str(action) for action in data["allowedActions"])
             if isinstance(data.get("allowedActions"), list)
             else None,
+            delete_at=_opt_str(data.get("deleteAt")),
+            raw=data,
+        )
+
+
+@dataclass(frozen=True)
+class SandboxDeadline:
+    """A box's delete deadline as the server holds it; None when it has none. Once
+    ``delete_at`` has passed, the deadline can no longer be moved or removed
+    (``conflict``)."""
+
+    # When the server deletes the box (ISO 8601), or None.
+    delete_at: str | None
+    raw: dict[str, Any] = field(repr=False, compare=False)
+
+    @classmethod
+    def from_json(cls, data: dict[str, Any]) -> SandboxDeadline:
+        """Parse ``PUT`` or ``DELETE /sandbox/:id/deadline``."""
+        return cls(
+            delete_at=_opt_str(data.get("deleteAt")),
             raw=data,
         )
 

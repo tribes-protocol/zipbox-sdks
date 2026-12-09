@@ -66,6 +66,7 @@ func (a *app) sandboxCommand() *cobra.Command {
 	createCmd.Flags().StringVar(&create.SSHPublicKey, "ssh-public-key", "", "an OpenSSH public key line to authorize")
 	createCmd.Flags().BoolVar(&create.Mailbox, "mailbox", false, "create the box's mailbox now instead of on first use")
 	createCmd.Flags().BoolVar(&create.Private, "private", false, "start the box private: reachable only from devices on your tailnet")
+	createCmd.Flags().StringVar(&create.ImageURL, "image-url", "", "the box's card image on the dashboard: a /profile-icon/… path or the https://imagedelivery.net/… URL of an image you uploaded there")
 	createCmd.Flags().StringVar(&tailscaleKeyFile, "tailscale-auth-key-file", "", "join your tailnet once the box runs, with the auth key in this file (- for stdin)")
 
 	listCmd := &cobra.Command{
@@ -188,7 +189,7 @@ func (a *app) sandboxCommand() *cobra.Command {
 	var yes bool
 	deleteCmd := &cobra.Command{
 		Use:   "delete <box>",
-		Short: "Delete a box (a recoverable copy is kept for 30 days)",
+		Short: "Delete a box, permanently and at once (nothing can be recovered)",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, box, err := a.boxFor(cmd.Context(), args[0])
@@ -205,7 +206,7 @@ func (a *app) sandboxCommand() *cobra.Command {
 					return errors.New("not confirmed")
 				}
 			}
-			if err := c.Sandboxes.Delete(cmd.Context(), box.ID, zipbox.DeleteOptions{}); err != nil {
+			if err := c.Sandboxes.Delete(cmd.Context(), box.ID); err != nil {
 				return err
 			}
 			return a.emit(map[string]string{"id": box.ID, "action": "delete"}, func() {

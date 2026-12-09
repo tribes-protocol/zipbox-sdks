@@ -6,22 +6,24 @@
 
 Create, getOrCreate, pause, resume, restart, fork, resize and delete boxes - and what each costs.
 
-A box is a long-lived machine, not a disposable sandbox. It runs until you pause it. Nothing pauses, stops or deletes a box on a clock.
+A box is a long-lived machine, not a disposable sandbox. It runs until you pause it. Nothing pauses or stops a box on a clock, and nothing deletes one unless you give it a [delete deadline](#delete-deadline).
 
-| Verb               | Route                                 | What happens                                                                                         |
-| ------------------ | ------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| `create`           | `POST /sandbox/identity/claim`        | A new box with that name, returned once it is ready                                                  |
-| `getOrCreate`      | `GET /sandbox`, then claim            | The box with that name (resumed if paused), created the first time                                   |
-| `list` / `get`     | `GET /sandbox`, `GET /sandbox/:id`    | Your boxes, with status and the latest CPU / memory / disk sample                                    |
-| `pause`            | `POST /sandbox/:id/pause`             | The box is paused and bills nothing; returned once it reads `paused`                                 |
-| `resume`           | `POST /sandbox/:id/resume`            | The paused box runs again with its files and installed software; returned once it is ready           |
-| `waitReady`        | `GET /sandbox/:id/wait?until=ready`   | Returns once the box is ready; the server answers when it is                                         |
-| `restart`          | `POST /sandbox/:id/reset`             | Hard reboot of a running box; files survive, running processes do not                                |
-| `cancelTransition` | `POST /sandbox/:id/transition/cancel` | Cancel the pause, resume, restart, resize or fork in flight; the box goes back where it was          |
-| `fork`             | `POST /sandbox/:id/fork`              | A new box with this box's files and settings, its own name and a fresh identity ([Fork](https://zipbox.ai/docs/fork.md)) |
-| `setTier`          | `POST /sandbox/:id/tier`              | Move to a bigger or smaller machine; files survive                                                   |
-| `delete`           | `DELETE /sandbox/:id`                 | The box is deleted; a recoverable copy is kept for 30 days by default                                |
-| `setPrivate`       | `PUT /sandbox/:id/private`            | Only your tailnet can reach the box ([Tailscale](https://zipbox.ai/docs/tailscale.md))                                   |
+| Verb               | Route                                 | What happens                                                                                            |
+| ------------------ | ------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `create`           | `POST /sandbox/identity/claim`        | A new box with that name, returned once it is ready                                                     |
+| `getOrCreate`      | `GET /sandbox`, then claim            | The box with that name (resumed if paused), created the first time                                      |
+| `list` / `get`     | `GET /sandbox`, `GET /sandbox/:id`    | Your boxes, with status and the latest CPU / memory / disk sample                                       |
+| `pause`            | `POST /sandbox/:id/pause`             | The box is paused and bills nothing; returned once it reads `paused`                                    |
+| `resume`           | `POST /sandbox/:id/resume`            | The paused box runs again with its files and installed software; returned once it is ready              |
+| `waitReady`        | `GET /sandbox/:id/wait?until=ready`   | Returns once the box is ready; the server answers when it is                                            |
+| `restart`          | `POST /sandbox/:id/reset`             | Hard reboot of a running box; files survive, running processes do not                                   |
+| `cancelTransition` | `POST /sandbox/:id/transition/cancel` | Cancel the pause, resume, restart, resize or fork in flight; the box goes back where it was             |
+| `fork`             | `POST /sandbox/:id/fork`              | A new box with this box's files and settings, its own name and a fresh identity ([Fork](https://zipbox.ai/docs/fork.md))    |
+| `setTier`          | `POST /sandbox/:id/tier`              | Move to a bigger or smaller machine; files survive                                                      |
+| `delete`           | `DELETE /sandbox/:id`                 | The box is deleted, permanently and at once: no copy is kept                                            |
+| `setDeadline`      | `PUT /sandbox/:id/deadline`           | The server deletes the box at that time, with no client connected ([Delete deadline](#delete-deadline)) |
+| `clearDeadline`    | `DELETE /sandbox/:id/deadline`        | The box no longer has a delete deadline                                                                 |
+| `setPrivate`       | `PUT /sandbox/:id/private`            | Only your tailnet can reach the box ([Tailscale](https://zipbox.ai/docs/tailscale.md))                                      |
 
 `stop` and `start` are aliases of `pause` and `resume` in every SDK, the CLI and the MCP server: the same request and the same result. `POST /sandbox/:id/restore` is the same route as `/resume`.
 
@@ -87,13 +89,15 @@ Tiers are `xs`, `s`, `m`, `l`, `xl` and `xxl`; prices are on the [pricing page](
 
 A box is created without a mailbox. Its address `<name>@zbox.sh` is reserved with the name; the mailbox is created the first time the box or its owner uses mail (`tribes-email` inside the box, opening the box in the dashboard, or a `/sandbox/:id/email` request). Pass `mailbox: true` to create it at claim time instead, for a box that must receive mail before anything on it has asked. That runs in the background: the create answers without waiting for it.
 
+`imageUrl` (`image_url` in Python and Rust, `ImageURL` in Go, `--image-url` in the CLI) sets the box's card image on the dashboard: a dashboard icon path (`/profile-icon/profile-icon-001.svg` to `-100.svg`) or the URL of an image you uploaded on the dashboard (`https://imagedelivery.net/…`). Any other URL answers `400`. Without it the box has no image and the dashboard shows its harness logo.
+
 A box is also created without wallets, and nothing about a create waits on them. Its EVM and Solana wallet pair is created once, the first time it is used: `tribes-wallet` inside the box, or the owner opening the box's Wallet app in the dashboard. From then on the box can receive funds. Spending needs the box's signer, which the owner's browser attaches while the dashboard is open and the box is running; until then `tribes-wallet` refuses to sign and says so. A box driven only through the API can therefore hold and receive funds but cannot spend them until its owner opens the dashboard once.
 
 ## Reuse a box by name
 
 `getOrCreate(name, options)` is the "keep my environment" pattern: there are no templates or snapshots, because a box _is_ its environment. Install your toolchain once and every later run picks up where the last one left off.
 
-It takes every `create` option except the name (`tier`, `sshPublicKey`, `mailbox`, `private`) in every SDK, and uses them only when it creates the box. A box that already has the name is returned as it is, even when it differs from the options (another tier, not private): that is not an error, and nothing is resized. Check its tier and call `setTier` if it matters.
+It takes every `create` option except the name (`tier`, `sshPublicKey`, `mailbox`, `private`, `imageUrl` and the [delete deadline](#delete-deadline)) in every SDK, and uses them only when it creates the box. A box that already has the name is returned as it is, even when it differs from the options (another tier, not private, no deadline): that is not an error, and nothing is resized. Check its tier and call `setTier`, or its `deleteAt` and call `setDeadline`, if it matters.
 
 Reusing a name also reuses its mailbox and wallets. A recurring job should claim one name and keep it, not create a box per run: every fresh name reserves an address, and every mailbox and wallet you then use is kept for you. An account holds 250 names; see [Machine limit](https://zipbox.ai/docs/machine-limit.md).
 
@@ -499,7 +503,7 @@ zb.sandboxes.delete(box.id)
 #### Go
 
 ```go
-err = c.Sandboxes.Delete(ctx, box.ID, zipbox.DeleteOptions{})
+err = c.Sandboxes.Delete(ctx, box.ID)
 ```
 
 #### Rust
@@ -521,10 +525,120 @@ curl -X DELETE https://api.tribes.xyz/sandbox/$ID \
   -H "Authorization: Bearer $ZIPBOX_API_KEY"
 ```
 
-By default a deleted box keeps a recoverable copy for 30 days. To delete it outright, pass `{ archive: false }` (TypeScript), `archive=False` (Python), `zipbox.DeleteOptions{Archive: &no}` with `no := false` (Go) or `delete_with(id, DeleteOptions { archive: Some(false) })` (Rust); over HTTP, send `{"archiveBeforeDestroy": false}`.
+A delete is permanent and immediate. The box is torn down at once, no backup is taken first, and every stored backup of it is erased. Nothing can be recovered afterwards, by you or by support.
 
 **A box on your tailnet is signed out first**, so it leaves your Tailscale admin with it. A running box signs out, retried until it succeeds, and is then deleted. A paused box that joined a tailnet is booted in a minimal mode that runs none of your services, signs out, and is then deleted; meanwhile its `status` is `deleting`, that boot is never billed, and the dashboard shows its stages (Restoring with a percentage, Starting, Signing out of Tailscale, Deleting). `delete` returns once the delete is accepted either way. A box that never joined deletes as before ([Tailscale](https://zipbox.ai/docs/tailscale.md#deleting-a-box-signs-it-out)).
 
+## Delete deadline
+
+A box can carry a time at which the server deletes it. No client has to be running: a job runner that sets one at create can crash, and the box is still gone at that time. Give `ttlSeconds` (seconds from when the server accepts the request) or `deleteAt` (an ISO 8601 time with an offset), not both. Either is 60 seconds to 365 days ahead. The delete is permanent, as on `delete`: nothing is kept.
+
+#### TypeScript
+
+```ts
+// deleted by the server in an hour, permanently
+const job = await zb.sandboxes.create({ name: 'job-42', ttlSeconds: 3600 })
+// move it: two hours from now
+await job.setDeadline({ deleteAt: new Date(Date.now() + 2 * 3_600_000) })
+// remove it
+await job.clearDeadline()
+```
+
+#### Python
+
+```python
+from datetime import datetime, timedelta, timezone
+
+# deleted by the server in an hour, permanently
+job = zb.sandboxes.create(name="job-42", ttl_seconds=3600)
+# move it: two hours from now
+job.set_deadline(delete_at=datetime.now(timezone.utc) + timedelta(hours=2))
+# remove it
+job.clear_deadline()
+```
+
+#### Go
+
+```go
+// deleted by the server in an hour, permanently
+job, err := c.Sandboxes.Create(ctx, zipbox.CreateOptions{
+	Name:       "job-42",
+	TTLSeconds: 3600,
+})
+if err != nil {
+	return err
+}
+// move it: two hours from now
+moved := zipbox.DeadlineOptions{DeleteAt: time.Now().Add(2 * time.Hour)}
+if _, err := job.SetDeadline(ctx, moved); err != nil {
+	return err
+}
+// remove it
+_, err = job.ClearDeadline(ctx)
+return err
+```
+
+#### Rust
+
+```rust
+use std::time::{Duration, SystemTime};
+
+// deleted by the server in an hour, permanently
+let options = zipbox::CreateOptions {
+    name: Some("job-42".into()),
+    ttl_seconds: Some(3600),
+    ..Default::default()
+};
+let job = zb.sandboxes().create(options).await?;
+// move it: two hours from now
+let later = SystemTime::now() + Duration::from_secs(2 * 3600);
+let moved = zipbox::DeadlineOptions {
+    delete_at: Some(later),
+    ..Default::default()
+};
+job.set_deadline(moved).await?;
+// remove it
+job.clear_deadline().await?;
+```
+
+#### CLI
+
+```sh
+# the CLI shows the deadline; set, move and remove it
+# with an SDK or the HTTP API
+zipbox sandbox get job-42 --json | jq .deleteAt
+```
+
+#### curl
+
+```sh
+# deleted by the server in an hour, permanently
+curl -X POST https://api.tribes.xyz/sandbox/identity/claim \
+  -H "Authorization: Bearer $ZIPBOX_API_KEY" \
+  -H 'Content-Type: application/json' \
+  -H "Idempotency-Key: $(uuidgen)" \
+  -d '{"name":"job-42","ttlSeconds":3600}'
+# move it: two hours from now
+curl -X PUT https://api.tribes.xyz/sandbox/$ID/deadline \
+  -H "Authorization: Bearer $ZIPBOX_API_KEY" \
+  -H 'Content-Type: application/json' -d '{"ttlSeconds":7200}'
+# {"deleteAt":"2026-12-04T14:00:00.000Z"}
+# remove it
+curl -X DELETE https://api.tribes.xyz/sandbox/$ID/deadline \
+  -H "Authorization: Bearer $ZIPBOX_API_KEY"
+# {"deleteAt":null}
+```
+
+Every box answer carries the deadline as `deleteAt`, null without one, and `create` answers the time a `ttlSeconds` became. `setDeadline` and `clearDeadline` answer the deadline the box now has. The dashboard shows it on the box's card ("Deletes in 2h 59m").
+
+At the deadline the server deletes the box within a minute, whatever its state: running, paused or in the middle of a change. It is the same permanent delete as `DELETE /sandbox/:id`: nothing is kept. A box on your tailnet signs out first. A delete that cannot land at once (a busy host, a full fleet) is asked again until the box is gone. Machine time is never billed after `deleteAt`, however late the delete lands.
+
+Once `deleteAt` has passed, the deadline is final: `setDeadline` and `clearDeadline` answer `409 conflict`, because the box is being deleted. A box that is already deleting answers `409` too, and so does a dedicated (enterprise) machine, which cannot carry a deadline.
+
+The deadline applies only to a box that the create makes. `getOrCreate`, and a create that returns a box you already have (`created: false`), leave that box's deadline as it is. A fork does not inherit its source's deadline: call `setDeadline` on the new box. A retried create with the same `Idempotency-Key` returns the first box with the deadline the first attempt set.
+
+A deleted box keeps its name, by deadline as by hand, and an account holds 250 names. For many short-lived boxes, reuse a few names instead of one per job ([Machine limit](https://zipbox.ai/docs/machine-limit.md)).
+
 ## Credits and cost
 
-A running box bills by the hour at its tier's rate; a paused box bills nothing. Pricing is identical to the dashboard - code is just another way to press the same buttons. Read your balance with `zb.account.balance()` (`GET /billing/summary`).
+A running box bills by the hour at its tier's rate; a paused box bills nothing, and nothing bills after a box's delete deadline. Pricing is identical to the dashboard - code is just another way to press the same buttons. Read your balance with `zb.account.balance()` (`GET /billing/summary`).

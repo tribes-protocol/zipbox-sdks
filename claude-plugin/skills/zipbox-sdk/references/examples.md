@@ -4,7 +4,7 @@
 
 # Examples
 
-Runnable projects - an agent running tests, CI, a dev server with a preview, Claude over MCP, and one page per agent framework.
+Runnable projects - an agent running tests, CI, a dev server with a preview, a box that deletes itself, Claude over MCP, and one page per agent framework.
 
 Every example is a runnable project in [`examples`](https://github.com/tribes-protocol/zipbox-sdks/tree/main/examples) of the public SDK repository. Each one needs only `ZIPBOX_API_KEY`.
 
@@ -141,6 +141,24 @@ for await (const event of box.commands.events(server.id))
 ```
 
 Project: `examples/typescript/long-running-dev-server`.
+
+## A job in a box that deletes itself
+
+Give the box a [delete deadline](https://zipbox.ai/docs/lifecycle.md#delete-deadline) when you create it, and it is gone at that time even if your process crashes before it cleans up. Nothing is billed after the deadline. When the job is done, bring the deadline forward instead of calling `delete`.
+
+```ts
+const box = await zb.sandboxes.create({
+  name: 'ephemeral-job',
+  // the server deletes it within a minute of this, permanently
+  ttlSeconds: 3600
+})
+const { stdout } = await box.exec('uname -a')
+console.log(stdout)
+// done: gone two minutes from now, whether or not this process is running
+await box.setDeadline({ ttlSeconds: 120 })
+```
+
+Reuse the name: an account holds 250 machine names and a deleted box keeps its name ([Machine limit](https://zipbox.ai/docs/machine-limit.md)). Projects, the same job in each SDK: `examples/typescript/ephemeral-job`, `examples/python/ephemeral_job.py`, `examples/go/ephemeral-job` and `rust/examples/ephemeral_job.rs`.
 
 ## Claude and MCP
 

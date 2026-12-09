@@ -20,27 +20,29 @@ Requests that carry an `Origin` header are refused with `403`: keys are for serv
 
 ## Routes
 
-| Method and path                       | Does                                                                                           |
-| ------------------------------------- | ---------------------------------------------------------------------------------------------- |
-| `GET /account/whoami`                 | `{userId, apiKey}` - who the key belongs to                                                    |
-| `GET /billing/summary`                | Credit balance and auto top-up state                                                           |
-| `GET /billing/usage`                  | Recent metered usage                                                                           |
-| `GET /sandbox`                        | Your boxes                                                                                     |
-| `GET /sandbox/:id`                    | One box, plus `ready`, `baseUrl` and `boxToken`                                                |
-| `GET /sandbox/:id/wait`               | `?until=ready\|paused`: answers the box once it gets there ([Waiting](#waiting-for-a-box))     |
-| `POST /sandbox/identity/claim`        | Create a box: `{name?, tier?, sshPublicKey?, timeZone?, mailbox?, private?}`                   |
-| `POST /sandbox/:id/pause`             | Pause: the box bills nothing while paused → `200` paused, or `202` on its way                  |
-| `POST /sandbox/:id/resume`            | Resume a paused box → `200` ready, or `202` on its way (`/restore` is the same route)          |
-| `POST /sandbox/:id/reset`             | Restart: hard reboot, files survive                                                            |
-| `POST /sandbox/:id/transition/cancel` | Cancel the pause, resume, restart, resize or fork in flight; `409` past the point of no return |
-| `POST /sandbox/:id/fork`              | Fork a box: `{name, sourcePolicy}` with an `Idempotency-Key` → `202` ([Fork](https://zipbox.ai/docs/fork.md))      |
-| `GET /sandbox/:id/fork`               | The fork making this (new) box: phase, source recovery, waits, error                           |
-| `POST /sandbox/:id/tier`              | Resize: `{tier}`                                                                               |
-| `DELETE /sandbox/:id`                 | Delete: `{archiveBeforeDestroy?}` (default keeps a 30-day recoverable copy)                    |
-| `GET /sandbox/:id/tailscale`          | The box's tailnet status: `{tailscale, privateMode}`                                           |
-| `PUT /sandbox/:id/tailscale`          | Join your tailnet: `{envelope, agentPublicKey}` (a sealed auth key) → `202`                    |
-| `DELETE /sandbox/:id/tailscale`       | Leave the tailnet → `200`                                                                      |
-| `PUT /sandbox/:id/private`            | Private mode on or off: `{enabled}`                                                            |
+| Method and path                       | Does                                                                                                            |
+| ------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| `GET /account/whoami`                 | `{userId, username, imageUrl, apiKey}` - who the key belongs to                                                 |
+| `GET /billing/summary`                | Credit balance and auto top-up state                                                                            |
+| `GET /billing/usage`                  | Recent metered usage                                                                                            |
+| `GET /sandbox`                        | Your boxes                                                                                                      |
+| `GET /sandbox/:id`                    | One box, plus `ready`, `baseUrl` and `boxToken`                                                                 |
+| `GET /sandbox/:id/wait`               | `?until=ready\|paused`: answers the box once it gets there ([Waiting](#waiting-for-a-box))                      |
+| `POST /sandbox/identity/claim`        | Create a box: `{name?, tier?, sshPublicKey?, timeZone?, mailbox?, private?, imageUrl?, deleteAt?, ttlSeconds?}` |
+| `POST /sandbox/:id/pause`             | Pause: the box bills nothing while paused → `200` paused, or `202` on its way                                   |
+| `POST /sandbox/:id/resume`            | Resume a paused box → `200` ready, or `202` on its way (`/restore` is the same route)                           |
+| `POST /sandbox/:id/reset`             | Restart: hard reboot, files survive                                                                             |
+| `POST /sandbox/:id/transition/cancel` | Cancel the pause, resume, restart, resize or fork in flight; `409` past the point of no return                  |
+| `POST /sandbox/:id/fork`              | Fork a box: `{name, sourcePolicy}` with an `Idempotency-Key` → `202` ([Fork](https://zipbox.ai/docs/fork.md))                       |
+| `GET /sandbox/:id/fork`               | The fork making this (new) box: phase, source recovery, waits, error                                            |
+| `POST /sandbox/:id/tier`              | Resize: `{tier}`                                                                                                |
+| `DELETE /sandbox/:id`                 | Delete, permanently and at once: no copy is kept, no body                                                       |
+| `PUT /sandbox/:id/deadline`           | Set or move the delete deadline: `{deleteAt \| ttlSeconds}` ([Delete deadline](#delete-deadline))               |
+| `DELETE /sandbox/:id/deadline`        | Remove the delete deadline                                                                                      |
+| `GET /sandbox/:id/tailscale`          | The box's tailnet status: `{tailscale, privateMode}`                                                            |
+| `PUT /sandbox/:id/tailscale`          | Join your tailnet: `{envelope, agentPublicKey}` (a sealed auth key) → `202`                                     |
+| `DELETE /sandbox/:id/tailscale`       | Leave the tailnet → `200`                                                                                       |
+| `PUT /sandbox/:id/private`            | Private mode on or off: `{enabled}`                                                                             |
 
 Three more routes exist for the dashboard and answer `403` to a key: `GET /account/apikeys`, `POST /account/apikeys` and `DELETE /account/apikeys/:id` (key management), and `POST /oauth/consent` (the [OAuth](https://zipbox.ai/docs/oauth.md) consent page).
 
@@ -63,6 +65,7 @@ Three more routes exist for the dashboard and answer `403` to a key: `GET /accou
 | `agentPublicKey`                                                        | The box's own P-256 public key (SPKI DER, base64), to seal credentials to. Null until the box has started; re-read it right before sealing                                                                                                                                                                                |
 | `cpuPct`, `memPct`, `diskPct`, `netRxBps`, `netTxBps`, `statsUpdatedAt` | The latest resource sample, the same one the dashboard shows                                                                                                                                                                                                                                                              |
 | `startFailedAt`                                                         | Set when the last start (a create, a resume, a restart) failed                                                                                                                                                                                                                                                            |
+| `deleteAt`                                                              | When the server deletes the box, permanently; null without a [delete deadline](#delete-deadline)                                                                                                                                                                                                                          |
 | `fork`                                                                  | The fork still making this box ([Fork](https://zipbox.ai/docs/fork.md#rest-reference)); null on every box that is not being forked into                                                                                                                                                                                                       |
 | `claimedAt`, `createdAt`, `updatedAt`                                   | Timestamps                                                                                                                                                                                                                                                                                                                |
 
@@ -151,9 +154,13 @@ curl -X POST https://api.tribes.xyz/sandbox/identity/claim \
   -d '{"name":"demo","tier":"s"}'
 ```
 
-The answer is `{sandboxId, name, status, created, …}` plus the detail fields of `GET /sandbox/:id`: `ready`, `readiness`, `httpsReady`, `baseUrl`, `boxToken`, `phase` and `allowedActions`. When a booted machine was bound to the box inside the request, it says `ready: true` with `baseUrl` and `boxToken`, and the box can be called at once. Otherwise the box boots in the background: wait with `GET /sandbox/:id/wait?until=ready` ([below](#waiting-for-a-box)). It ends `ready` (or `awaits_tailnet` for a private box); `paused`, `start_failed`, `deleting` and `gone` mean it will not come up by itself. `name` is the box's permanent subdomain: lower case letters, digits and hyphens. With no credit balance the answer is `402 insufficient_credits`. A name the account has never used, once it already holds 250, answers `403 machine_limit_reached`; claim one of its existing names instead (the name of a box you deleted boots again under the same subdomain, mailbox and wallets), see [Machine limit](https://zipbox.ai/docs/machine-limit.md).
+The answer is `{sandboxId, name, status, created, …}` plus the detail fields of `GET /sandbox/:id`: `ready`, `readiness`, `httpsReady`, `baseUrl`, `boxToken`, `phase`, `allowedActions` and `deleteAt`. When a booted machine was bound to the box inside the request, it says `ready: true` with `baseUrl` and `boxToken`, and the box can be called at once. Otherwise the box boots in the background: wait with `GET /sandbox/:id/wait?until=ready` ([below](#waiting-for-a-box)). It ends `ready` (or `awaits_tailnet` for a private box); `paused`, `start_failed`, `deleting` and `gone` mean it will not come up by itself. `name` is the box's permanent subdomain: lower case letters, digits and hyphens. With no credit balance the answer is `402 insufficient_credits`. A name the account has never used, once it already holds 250, answers `403 machine_limit_reached`; claim one of its existing names instead (the name of a box you deleted boots again under the same subdomain, mailbox and wallets), see [Machine limit](https://zipbox.ai/docs/machine-limit.md).
 
 A box is created without a mailbox. Its address `<name>@zbox.sh` is reserved with the name, and the mailbox itself is created the first time the box or its owner uses mail: the first `tribes-email` call from inside the box, the first time the box is opened in the dashboard, or the first `/sandbox/:id/email` request. Pass `"mailbox": true` to create it at claim time instead, for a box that must be able to receive mail before anything on it has asked; it is created in the background and the answer does not wait for it.
+
+Pass `"imageUrl"` to set the box's card image on the dashboard: a dashboard icon path (`/profile-icon/profile-icon-001.svg` to `-100.svg`) or the URL of an image you uploaded on the dashboard (`https://imagedelivery.net/…`). Any other URL answers `400`. Without it the box has no image and the dashboard shows its harness logo; the dashboard's own create form picks one of its icons for you.
+
+Pass `"ttlSeconds"` (60 to 31536000) or `"deleteAt"` (an ISO 8601 time with an offset, 60 seconds to 365 days ahead), not both, to give the box a [delete deadline](#delete-deadline): the server deletes it at that time. The answer's `deleteAt` is the absolute time. Only a box this create makes gets the deadline: a box it returns as it is (`created: false`) keeps its own.
 
 A box is also created without wallets, and nothing about a create waits on them. Its EVM and Solana wallet pair is created once, the first time it is used: `tribes-wallet` inside the box, or the owner opening the box's Wallet app in the dashboard. From then on the box can receive funds. Spending needs the box's signer, which the owner's browser attaches while the dashboard is open and the box is running; until then `tribes-wallet` refuses to sign and says so. A box driven only through the API can therefore hold and receive funds but cannot spend them until its owner opens the dashboard once. Either way the mailbox belongs to the name, not the box: reusing a name (`getOrCreate`) reuses its mailbox, so prefer one long-lived name per recurring job over a fresh box per run.
 
@@ -212,6 +219,29 @@ The how-to, with samples in every language, is [Tailscale and private boxes](htt
 | 409    | `tailscale_unavailable_egress_lockdown` | The box has company egress lockdown, which Tailscale cannot pass                      |
 | 409    | `tailnet_not_connected`                 | `PUT …/private` `{enabled: true}` while the box is not connected with a tailnet IPv4  |
 | 409    | `tailscale_requires_update`             | The box's ZipOS predates Tailscale or private mode: update it first                   |
+
+## Delete deadline
+
+The server deletes a box at its `deleteAt`, within a minute, with no client connected, and never bills the box after it. It is the owner's delete, permanent like `DELETE /sandbox/:id`: nothing is kept. The how-to, with samples in every language: [Boxes](https://zipbox.ai/docs/lifecycle.md#delete-deadline).
+
+```sh
+# set or move it: exactly one of deleteAt and ttlSeconds
+curl -X PUT https://api.tribes.xyz/sandbox/$ID/deadline \
+  -H "Authorization: Bearer $ZIPBOX_API_KEY" \
+  -H 'Content-Type: application/json' \
+  -d '{"deleteAt":"2026-12-05T09:00:00Z"}'
+# remove it
+curl -X DELETE https://api.tribes.xyz/sandbox/$ID/deadline \
+  -H "Authorization: Bearer $ZIPBOX_API_KEY"
+```
+
+Both answer `200 {deleteAt}`: the deadline the box now has, null once it is removed. Removing a deadline that is not set is a `200`. A fork never inherits its source's deadline. `archiveOnDelete` is gone with the 30-day copy: a create or a `PUT` that sends it answers `400`. `DELETE /sandbox/:id` reads no body, so an older client's `archiveBeforeDestroy` is ignored and its delete is permanent too.
+
+| Status | Code              | When                                                                                                    |
+| ------ | ----------------- | ------------------------------------------------------------------------------------------------------- |
+| 400    | `invalid_request` | Both or neither of `deleteAt` and `ttlSeconds`, or a time under 60 seconds or over 365 days ahead       |
+| 404    | `not_found`       | No box of yours has that id                                                                             |
+| 409    | `conflict`        | Its deadline has passed (it is being deleted), the box is deleting or deleted, or it is a dedicated box |
 
 ## Fork a box
 

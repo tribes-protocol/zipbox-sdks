@@ -49,40 +49,42 @@ zipbox mcp start           # what the config runs: the same tools over stdio
 
 Every tool has a title, a one-line description, read-only or destructive hints, and a typed input schema.
 
-| Tool                        | Parameters                        | Hints                 | Does                                                                                           |
-| --------------------------- | --------------------------------- | --------------------- | ---------------------------------------------------------------------------------------------- |
-| `list_sandboxes`            | -                                 | read-only             | Your boxes                                                                                     |
-| `get_sandbox`               | `id`                              | read-only             | One box: status, size, resource sample                                                         |
-| `create_sandbox`            | `name?`, `tier?`, `mailbox?`      |                       | Create a box and wait until it is ready; the result names the `readiness` it ended on          |
-| `fork_sandbox`              | `id`, `name`, `pause?`            |                       | Fork a box into a new box; returns at once with the new box and its operation                  |
-| `pause_sandbox`             | `id`                              |                       | Pause a box (nothing billed); returns the box once it reads paused                             |
-| `resume_sandbox`            | `id`                              |                       | Resume a paused box (one still stopping, once its pause lands); returns it once ready          |
-| `stop_sandbox`              | `id`                              |                       | Alias of `pause_sandbox`: the same schema and result                                           |
-| `start_sandbox`             | `id`                              |                       | Alias of `resume_sandbox`: the same schema and result                                          |
-| `restart_sandbox`           | `id`                              |                       | Hard-restart a running box                                                                     |
-| `cancel_sandbox_transition` | `id`                              |                       | Cancel the pause, resume, restart, resize or fork in flight: `cleared`, `cancelling` or `none` |
-| `delete_sandbox`            | `id`, `keepCopy?`                 | destructive           | Delete a box; `keepCopy` (default true) keeps a 30-day recoverable copy                        |
-| `execute_command`           | `id`, `cmd`, `cwd?`, `timeoutMs?` | destructive           | Run a command; returns exit code and output (capped)                                           |
-| `run_code`                  | `id`, `language`, `code`          | destructive           | Run Python, Node or Bash code                                                                  |
-| `start_background_command`  | `id`, `cmd`, `cwd?`               | destructive           | Start a long-running command; returns its id                                                   |
-| `get_command_output`        | `id`, `commandId`, `since?`       | read-only             | Output and state of a command, from a cursor                                                   |
-| `read_file`                 | `id`, `path`                      | read-only             | A file's contents                                                                              |
-| `write_file`                | `id`, `path`, `content`           | destructive           | Write a file                                                                                   |
-| `list_files`                | `id`, `path?`                     | read-only             | A directory listing (default `/root/workspace`)                                                |
-| `get_file_info`             | `id`, `path`                      | read-only             | Kind, size and modification time                                                               |
-| `create_folder`             | `id`, `path`                      |                       | `mkdir`                                                                                        |
-| `move_file`                 | `id`, `path`, `destination`       | destructive           | Move or rename                                                                                 |
-| `delete_file`               | `id`, `path`                      | destructive           | Delete a file or folder                                                                        |
-| `git_clone`                 | `id`, `url`, `path?`, `branch?`   |                       | Clone a repository; uses your connected GitHub account                                         |
-| `preview_link`              | `id`, `port`, `label?`            |                       | A public HTTPS URL for a port ([Previews](https://zipbox.ai/docs/previews.md))                                     |
-| `get_logs`                  | `id`, `since?`                    | read-only             | The box's system journal                                                                       |
-| `desktop_screenshot`        | `id`                              | read-only             | A PNG of the box's desktop, returned as an image                                               |
-| `tailscale_status`          | `id`                              | read-only             | The box's tailnet status (`get_sandbox` has `privateMode`)                                     |
-| `tailscale_connect_link`    | `id`                              | read-only             | A link to the box's Settings → Tailscale, where you paste an auth key                          |
-| `tailscale_disconnect`      | `id`                              | destructive           | Log the box out of your tailnet                                                                |
-| `set_private_mode`          | `id`, `enabled`                   |                       | Make the box private (tailnet only) or public                                                  |
-| `search_docs`               | `query`                           | read-only (see below) | Search these docs                                                                              |
-| `read_doc`                  | `slug`                            | read-only (see below) | One docs page as markdown                                                                      |
+| Tool                        | Parameters                                               | Hints                 | Does                                                                                           |
+| --------------------------- | -------------------------------------------------------- | --------------------- | ---------------------------------------------------------------------------------------------- |
+| `list_sandboxes`            | -                                                        | read-only             | Your boxes                                                                                     |
+| `get_sandbox`               | `id`                                                     | read-only             | One box: status, size, resource sample                                                         |
+| `create_sandbox`            | `name?`, `tier?`, `mailbox?`, `ttlSeconds?`, `deleteAt?` |                       | Create a box and wait until it is ready; the result names the `readiness` it ended on          |
+| `fork_sandbox`              | `id`, `name`, `pause?`                                   |                       | Fork a box into a new box; returns at once with the new box and its operation                  |
+| `pause_sandbox`             | `id`                                                     |                       | Pause a box (nothing billed); returns the box once it reads paused                             |
+| `resume_sandbox`            | `id`                                                     |                       | Resume a paused box (one still stopping, once its pause lands); returns it once ready          |
+| `stop_sandbox`              | `id`                                                     |                       | Alias of `pause_sandbox`: the same schema and result                                           |
+| `start_sandbox`             | `id`                                                     |                       | Alias of `resume_sandbox`: the same schema and result                                          |
+| `restart_sandbox`           | `id`                                                     |                       | Hard-restart a running box                                                                     |
+| `cancel_sandbox_transition` | `id`                                                     |                       | Cancel the pause, resume, restart, resize or fork in flight: `cleared`, `cancelling` or `none` |
+| `delete_sandbox`            | `id`                                                     | destructive           | Delete a box, permanently and at once: nothing can be recovered                                |
+| `execute_command`           | `id`, `cmd`, `cwd?`, `timeoutMs?`                        | destructive           | Run a command; returns exit code and output (capped)                                           |
+| `run_code`                  | `id`, `language`, `code`                                 | destructive           | Run Python, Node or Bash code                                                                  |
+| `start_background_command`  | `id`, `cmd`, `cwd?`                                      | destructive           | Start a long-running command; returns its id                                                   |
+| `get_command_output`        | `id`, `commandId`, `since?`                              | read-only             | Output and state of a command, from a cursor                                                   |
+| `read_file`                 | `id`, `path`                                             | read-only             | A file's contents                                                                              |
+| `write_file`                | `id`, `path`, `content`                                  | destructive           | Write a file                                                                                   |
+| `list_files`                | `id`, `path?`                                            | read-only             | A directory listing (default `/root/workspace`)                                                |
+| `get_file_info`             | `id`, `path`                                             | read-only             | Kind, size and modification time                                                               |
+| `create_folder`             | `id`, `path`                                             |                       | `mkdir`                                                                                        |
+| `move_file`                 | `id`, `path`, `destination`                              | destructive           | Move or rename                                                                                 |
+| `delete_file`               | `id`, `path`                                             | destructive           | Delete a file or folder                                                                        |
+| `git_clone`                 | `id`, `url`, `path?`, `branch?`                          |                       | Clone a repository; uses your connected GitHub account                                         |
+| `preview_link`              | `id`, `port`, `label?`                                   |                       | A public HTTPS URL for a port ([Previews](https://zipbox.ai/docs/previews.md))                                     |
+| `get_logs`                  | `id`, `since?`                                           | read-only             | The box's system journal                                                                       |
+| `desktop_screenshot`        | `id`                                                     | read-only             | A PNG of the box's desktop, returned as an image                                               |
+| `tailscale_status`          | `id`                                                     | read-only             | The box's tailnet status (`get_sandbox` has `privateMode`)                                     |
+| `tailscale_connect_link`    | `id`                                                     | read-only             | A link to the box's Settings → Tailscale, where you paste an auth key                          |
+| `tailscale_disconnect`      | `id`                                                     | destructive           | Log the box out of your tailnet                                                                |
+| `set_private_mode`          | `id`, `enabled`                                          |                       | Make the box private (tailnet only) or public                                                  |
+| `set_sandbox_deadline`      | `id`, `ttlSeconds?`, `deleteAt?`                         | destructive           | Set or move the box's delete deadline: the server deletes it at that time                      |
+| `clear_sandbox_deadline`    | `id`                                                     |                       | Remove the box's delete deadline                                                               |
+| `search_docs`               | `query`                                                  | read-only (see below) | Search these docs                                                                              |
+| `read_doc`                  | `slug`                                                   | read-only (see below) | One docs page as markdown                                                                      |
 
 **Output cap.** A tool result shows at most 32 KiB of output. `execute_command` returns the command id with its result; `get_command_output` reads the rest from the box, which keeps everything (64 MiB per stream).
 
@@ -95,6 +97,8 @@ Every tool has a title, a one-line description, read-only or destructive hints, 
 **Forks run on their own.** `fork_sandbox` copies a box's files, software and settings into a new box with a new name and identity ([Fork a box](https://zipbox.ai/docs/fork.md)). A running source needs `pause: true`: it pauses for the capture and resumes right after; without it the tool answers `pause_required`. The tool returns once the fork is accepted; follow it with `get_sandbox` on the new box (its `fork` field shows the phase) and cancel it with `cancel_sandbox_transition`. The new box starts public unless `private: true`; a private one the owner connects to their tailnet from the dashboard. A source with machine-scoped credentials answers `requires_interactive`: the owner forks it from the dashboard.
 
 **Nothing stops on a clock.** A command `execute_command` starts has no deadline unless you pass `timeoutMs`; use `start_background_command` for dev servers and watchers.
+
+**A box can delete itself.** `create_sandbox` with `ttlSeconds` (or `deleteAt`, not both) gives the box a delete deadline: the server deletes it at that time, after the conversation has ended too, and bills nothing after it. The delete is permanent: nothing is kept. `set_sandbox_deadline` moves it and `clear_sandbox_deadline` removes it; once it has passed both answer `conflict`. See [Delete deadline](https://zipbox.ai/docs/lifecycle.md#delete-deadline).
 
 ## Private boxes and Tailscale
 

@@ -28,7 +28,7 @@ async fn main() -> zipbox::Result<()> {
 
 | Area      | Calls                                                                                                                                                                                          |
 | --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Lifecycle | `zb.sandboxes().create / get_or_create / get_or_create_with / list / get / wait_ready / pause / resume / restart / cancel_transition / delete / delete_with / set_tier`                        |
+| Lifecycle | `zb.sandboxes().create / get_or_create / get_or_create_with / list / get / wait_ready / pause / resume / restart / cancel_transition / delete / set_tier / set_deadline / clear_deadline`      |
 | Fork      | `zb.sandboxes().fork(source_id, ForkOptions::new(name, policy))` → the new box; `get_fork(child_id)`; `sandbox.fork(options)`, `sandbox.fork_status()`                                         |
 | Commands  | `sandbox.exec`, `exec_with`, `exec_stream` (`Stream` of events), `exec_background` → `Command` (`get`, `events(since)`, `wait`, `stdin`, `close_stdin`, `signal`), `run_code`, `run_code_with` |
 | Files     | `sandbox.files().read / read_text / write / list / stat / mkdir / move_to / copy / delete / upload / download`                                                                                 |
@@ -44,6 +44,15 @@ async fn main() -> zipbox::Result<()> {
   of names with `get_or_create_with` instead of a fresh name per job. A new name past the
   limit returns `ErrorCode::MachineLimitReached`
   ([zipbox.ai/docs/machine-limit](https://zipbox.ai/docs/machine-limit)).
+- A delete deadline: `CreateOptions { ttl_seconds: Some(3600), .. }` (or
+  `delete_at: Some(SystemTime)`, sent as ISO-8601 in UTC; not both). At the deadline the
+  server deletes the box, whatever its state, within a minute, and nothing is billed after
+  it. `set_deadline(id, DeadlineOptions)` moves it and `clear_deadline(id)`
+  removes it, each returning the `SandboxDeadline` the server now holds; once it has passed
+  both fail with `ErrorCode::Conflict`. `get_or_create_with` arms one only on a box it
+  creates. Every row carries `delete_at`, `None` without a deadline.
+- A delete, by `delete` or by a deadline, is permanent and immediate: the box and every
+  stored backup of it are gone, and nothing can be recovered.
 - Relative paths resolve against `/root/workspace`.
 - No request or command has a deadline unless you set one (`ExecOptions::timeout_ms`).
 - A `Pty` reconnects by itself, forever, with backoff, and re-attaches its session.

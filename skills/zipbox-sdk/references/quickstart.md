@@ -16,7 +16,7 @@ Sign in at [zipbox.ai](https://zipbox.ai/dashboard), open **Settings → API key
 export ZIPBOX_API_KEY=zb_...
 ```
 
-Booting a box needs a credit balance above $0. New accounts can claim free credit when they finish setup.
+Booting a box needs a credit balance above $0. New accounts get free credits when they add a card.
 
 ## Install
 
@@ -58,7 +58,7 @@ curl -fsSL https://zipbox.ai/install.sh | sh
 
 ## Open a box and run a command
 
-`getOrCreate` returns the box with that name, creating it (and waiting until it is ready) the first time. It takes the same options as `create` (`tier`, `sshPublicKey`, `mailbox`, `private`) and applies them only when it creates the box; a box that already has the name comes back as it is.
+`getOrCreate` returns the box with that name, creating it (and waiting until it is ready) the first time. It takes the same options as `create` (`tier`, `sshPublicKey`, `mailbox`, `private`, `imageUrl`) and applies them only when it creates the box; a box that already has the name comes back as it is.
 
 #### TypeScript
 

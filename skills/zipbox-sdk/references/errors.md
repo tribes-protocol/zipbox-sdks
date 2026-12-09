@@ -72,7 +72,7 @@ Creating, resuming or resizing a box needs a credit balance above $0. Add credit
 
 ## forbidden
 
-The key is not allowed to do this: key management, OAuth consent, buying credit, the billing portal, auto top-up, signup grants, GitHub connect and provider-key writes are dashboard-only. A request with an `Origin` header (a browser) is also refused. Do it in the dashboard instead.
+The key is not allowed to do this: key management, OAuth consent, buying credit, the billing portal, auto top-up, saving a card for free credits, GitHub connect and provider-key writes are dashboard-only. A request with an `Origin` header (a browser) is also refused. Do it in the dashboard instead.
 
 ## machine_limit_reached
 
@@ -160,7 +160,7 @@ A [fork](https://zipbox.ai/docs/fork.md) ended `failed` because the new box's fi
 
 ## unavailable
 
-A temporary failure on our side: capacity, maintenance, or a dependency that is down. Retry with exponential backoff and jitter; the SDKs do. The `message` says when it is maintenance.
+A temporary failure on our side: capacity, maintenance, or a dependency that is down. Retry with exponential backoff and jitter; the SDKs do. The `message` says when it is maintenance. When a size is full, the `message` names it and the sizes that have room right now, so you can create at another size instead of waiting.
 
 ## Box-side errors
 

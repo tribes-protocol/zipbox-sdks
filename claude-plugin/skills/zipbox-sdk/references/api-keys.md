@@ -33,7 +33,7 @@ A key **cannot**:
 - create, list or delete API keys,
 - approve an OAuth client (connect an app),
 - buy credits, open the billing portal, or change auto top-up,
-- claim a signup grant,
+- save a card for free credits,
 - connect GitHub or write provider keys.
 
 Those answer `403 forbidden`. Keys are not for browsers: a request carrying an `Origin` header is refused with `403`, so a key pasted into a web page cannot be used from it.

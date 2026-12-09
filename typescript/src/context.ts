@@ -1,11 +1,14 @@
 import { backoffDelay, sleep } from './backoff.js'
 import { ZipboxError } from './errors.js'
-import { isSandboxDetail, isTransitionCancelResult, readJson } from './guards.js'
+import { isSandboxDeadline, isSandboxDetail, isTransitionCancelResult, readJson } from './guards.js'
 import { endedError, pauseEndedError, readinessOf } from './readiness.js'
 import type { BoxTransport, ControlPlane } from './transport.js'
 import type {
+  DeleteDeadline,
+  SandboxDeadline,
   SandboxDetail,
   SandboxTier,
+  SetDeadlineOptions,
   TransitionCancelOutcome,
   WebSocketConstructor
 } from './types.js'
@@ -374,17 +377,56 @@ export async function setPrivate(
   })
 }
 
+/**
+ * The deadline fields the caller set, as the API takes them: a `Date` as its ISO
+ * 8601 string, the rest as given. Nothing is checked or computed here.
+ */
+export function deadlineFields(deadline: DeleteDeadline): Record<string, string | number> {
+  const body: Record<string, string | number> = {}
+  if (deadline.deleteAt !== undefined) {
+    body.deleteAt =
+      deadline.deleteAt instanceof Date ? deadline.deleteAt.toISOString() : deadline.deleteAt
+  }
+  if (deadline.ttlSeconds !== undefined) body.ttlSeconds = deadline.ttlSeconds
+  return body
+}
+
+export async function setDeadline(
+  ctx: ClientContext,
+  id: string,
+  options: SetDeadlineOptions
+): Promise<SandboxDeadline> {
+  const response = await ctx.api.request({
+    method: 'PUT',
+    path: boxPath(id, '/deadline'),
+    body: { json: deadlineFields(options) },
+    signal: options.signal
+  })
+  return readJson(response, isSandboxDeadline, 'PUT /sandbox/:id/deadline')
+}
+
+export async function clearDeadline(
+  ctx: ClientContext,
+  id: string,
+  signal?: AbortSignal
+): Promise<SandboxDeadline> {
+  const response = await ctx.api.request({
+    method: 'DELETE',
+    path: boxPath(id, '/deadline'),
+    signal
+  })
+  return readJson(response, isSandboxDeadline, 'DELETE /sandbox/:id/deadline')
+}
+
 export async function deleteBox(
   ctx: ClientContext,
   id: string,
-  archive: boolean | undefined,
   signal?: AbortSignal
 ): Promise<void> {
   ctx.boxes.invalidate(id)
   await ctx.api.request({
     method: 'DELETE',
     path: boxPath(id),
-    ...(archive === undefined ? {} : { body: { json: { archiveBeforeDestroy: archive } } }),
     signal
   })
 }

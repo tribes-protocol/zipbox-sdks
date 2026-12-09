@@ -1,0 +1,81 @@
+{
+  "name": "sandboxes_create_with_delete_at",
+  "description": "create with deleteAt (the runner passes it as the language's native date) sends the deadline as ISO 8601 in UTC with milliseconds, as JavaScript's toISOString writes it, then waits until ready.",
+  "call": {
+    "op": "sandboxes.create",
+    "args": {
+      "name": "job-2",
+      "deleteAt": "2026-12-05T00:00:00.000Z"
+    }
+  },
+  "exchanges": [
+    {
+      "request": {
+        "method": "POST",
+        "path": "/sandbox/identity/claim",
+        "headers": {
+          "authorization": "Bearer zb_TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT",
+          "idempotency-key": "{{ANY}}",
+          "content-type": "application/json"
+        },
+        "body": {
+          "name": "job-2",
+          "deleteAt": "2026-12-05T00:00:00.000Z"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "sandboxId": "sbx_1",
+          "userId": "did:privy:u",
+          "hostId": "h1",
+          "name": "job-2",
+          "region": "eu",
+          "status": "provisioning",
+          "created": true,
+          "createdAt": "2026-12-04T12:00:00Z",
+          "updatedAt": "2026-12-04T12:00:00Z",
+          "deleteAt": "2026-12-05T00:00:00Z"
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/sandbox/sbx_1/wait?until=ready",
+        "headers": {
+          "authorization": "Bearer zb_TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "id": "sbx_1",
+          "name": "job-2",
+          "domain": "zbox.sh",
+          "ipv6": "2a01::1",
+          "status": "running",
+          "tier": "s",
+          "pendingTier": null,
+          "isArchived": false,
+          "cpuPct": 3,
+          "memPct": 10,
+          "diskPct": 20,
+          "createdAt": "2026-12-04T12:00:00Z",
+          "updatedAt": "2026-12-04T12:00:00Z",
+          "deleteAt": "2026-12-05T00:00:00Z",
+          "ready": true,
+          "baseUrl": "{{BASE}}",
+          "boxToken": "bt_test_token"
+        }
+      }
+    }
+  ],
+  "expect": {
+    "result": {
+      "id": "sbx_1",
+      "ready": true,
+      "deleteAt": "2026-12-05T00:00:00Z"
+    }
+  }
+}

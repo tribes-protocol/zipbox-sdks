@@ -1,12 +1,13 @@
 {
   "name": "sandboxes_get_or_create_returns_existing_as_is",
-  "description": "getOrCreate on a name that already has a box returns it as it is: the create options apply only on create, so a different tier is neither an error nor a resize, and nothing is claimed.",
+  "description": "getOrCreate on a name that already has a box returns it as it is: the create options apply only on create, so a different tier is neither an error nor a resize, a delete deadline is not armed (no PUT /sandbox/:id/deadline), and nothing is claimed.",
   "call": {
     "op": "sandboxes.getOrCreate",
     "args": {
       "name": "ci-runner",
       "tier": "l",
-      "mailbox": true
+      "mailbox": true,
+      "ttlSeconds": 3600
     }
   },
   "exchanges": [
@@ -33,6 +34,7 @@
             "cpuPct": 3,
             "memPct": 10,
             "diskPct": 20,
+            "deleteAt": null,
             "createdAt": "2026-10-29T00:00:00.000Z",
             "updatedAt": "2026-10-29T00:00:00.000Z"
           }
@@ -61,6 +63,7 @@
           "cpuPct": 3,
           "memPct": 10,
           "diskPct": 20,
+          "deleteAt": null,
           "createdAt": "2026-10-29T00:00:00.000Z",
           "updatedAt": "2026-10-29T00:00:00.000Z",
           "ready": true,
@@ -74,7 +77,8 @@
     "result": {
       "id": "sbx_1",
       "ready": true,
-      "tier": "s"
+      "tier": "s",
+      "deleteAt": null
     }
   }
 }

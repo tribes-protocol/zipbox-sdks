@@ -33,6 +33,29 @@ async fn wait_ready_gives_up_on_a_dead_box() {
     assert!(api.finish().is_empty(), "{:?}", api.finish());
 }
 
+// A delete is permanent and takes no options: DELETE /sandbox/:id with no body,
+// from the service and from a box handle.
+#[tokio::test]
+async fn delete_sends_no_body() {
+    let (api, listener) = MockServer::bind().await;
+    api.state.lock().unwrap().exchanges = ["sbx_1", "sbx_2"]
+        .iter()
+        .map(|id| {
+            json!({
+                "request": { "method": "DELETE", "path": format!("/sandbox/{id}") },
+                "response": { "status": 200, "body": { "success": true } }
+            })
+        })
+        .collect();
+    api.serve(listener);
+    let zb = client(&api.base);
+    zb.sandboxes().delete("sbx_1").await.unwrap();
+    zb.sandbox("sbx_2").delete().await.unwrap();
+    assert!(api.finish().is_empty(), "{:?}", api.finish());
+    let bodies = api.state.lock().unwrap().bodies.clone();
+    assert_eq!(bodies, vec![Vec::<u8>::new(), Vec::new()]);
+}
+
 const WAIT: &str = "/sandbox/sbx_1/wait?until=ready";
 
 fn private_detail(base_url: &str) -> serde_json::Value {
@@ -215,7 +238,8 @@ async fn get_or_create_with_sends_every_create_option_on_the_claim() {
                 "path": "/sandbox/identity/claim",
                 "body": {
                     "name": "build", "tier": "l", "sshPublicKey": "ssh-ed25519 AAAAtest",
-                    "mailbox": true, "private": true
+                    "mailbox": true, "private": true,
+                    "imageUrl": "/profile-icon/profile-icon-042.svg"
                 }
             },
             "response": { "status": 200, "body": { "sandboxId": "sbx_1", "created": true } }
@@ -231,6 +255,7 @@ async fn get_or_create_with_sends_every_create_option_on_the_claim() {
         ssh_public_key: Some("ssh-ed25519 AAAAtest".into()),
         mailbox: Some(true),
         private: Some(true),
+        image_url: Some("/profile-icon/profile-icon-042.svg".into()),
         ..CreateOptions::default()
     };
     let sandbox = tokio::time::timeout(

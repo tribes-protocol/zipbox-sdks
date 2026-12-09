@@ -36,16 +36,25 @@ A runnable version is in [`../examples/go/quickstart`](../examples/go/quickstart
 ## The surface
 
 - `c.Sandboxes`: `Create(ctx, CreateOptions)`, `GetOrCreate(ctx, name, CreateOptions)`,
-  `List`, `Get`, `Pause`, `Resume`, `Restart`, `CancelTransition`, `Delete(ctx, id, DeleteOptions)`,
-  `SetTier`, `WaitReady`, `Fork(ctx, sourceID, ForkOptions)`, `GetFork(ctx, childID)`.
+  `List`, `Get`, `Pause`, `Resume`, `Restart`, `CancelTransition`, `Delete(ctx, id)`,
+  `SetTier`, `SetDeadline(ctx, id, DeadlineOptions)`, `ClearDeadline(ctx, id)`, `WaitReady`,
+  `Fork(ctx, sourceID, ForkOptions)`, `GetFork(ctx, childID)`.
   `c.Sandbox(id)` returns a handle without a call.
+- Delete deadline: `CreateOptions{TTLSeconds: 3600}` (or `DeleteAt: time.Now().Add(time.Hour)`,
+  sent as ISO 8601 in UTC; not both). At the deadline the server deletes the box, whatever
+  its state, within a minute, and nothing is billed after it. `SetDeadline` moves it and
+  `ClearDeadline` removes it, each returning the `SandboxDeadline` the server now holds; once
+  it has passed both fail with `CodeConflict`. `GetOrCreate` arms one only on a box it creates.
+  Every row carries `DeleteAt`, nil without a deadline.
+- A delete, by `Delete` or by a deadline, is permanent and immediate: the box and every
+  stored backup of it are gone, and nothing can be recovered.
 - `Pause` returns the box once it is paused (nothing is billed while paused) and `Resume` once
   it is ready again, with its files and installed software: at once when the server answers
   with the final state, else after waiting for it. A box still `stopping` is resumed once its
   Pause lands. `Stop` and `Start` are aliases of `Pause` and `Resume`: the same request and
   the same result.
 - Box handle: `Refresh`, `WaitReady`, `Pause`, `Resume` (aliases `Stop`, `Start`), `Restart`,
-  `CancelTransition`, `SetTier`, `Delete`,
+  `CancelTransition`, `SetTier`, `SetDeadline`, `ClearDeadline`, `Delete`,
   `Fork(ctx, ForkOptions)`, `ForkStatus`,
   `Exec`, `ExecArgv`, `ExecStream`, `ExecStreamArgv`, `ExecBackground`,
   `ExecBackgroundArgv`, `RunCode`, `Logs(LogOptions{Since, Lines, Unit})`, `SSHInfo`,
@@ -162,7 +171,7 @@ stdin, never from an argument, and is sealed to the new box once it runs.
 | `tailscale status`     | `{"id", "tailscale": {"state", "tailnet", "ipv4", …}}`    |
 | `tailscale connect`    | `{"id", "pending": true}`                                 |
 | `private on/off`       | `{"id", "private"}`                                       |
-| `whoami`, `login`      | `{"userId", "apiKey": {…}}`                               |
+| `whoami`, `login`      | `{"userId", "username", "imageUrl", "apiKey": {…}}`       |
 | errors (stderr)        | `{"error": {"code", "message", "docsUrl", …}}`            |
 
 ## Development

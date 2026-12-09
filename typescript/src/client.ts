@@ -1,7 +1,9 @@
 import { CLAIM_STREAM_MEDIA_TYPE, readClaimStream } from './claimstream.js'
 import {
   cancelTransition,
+  clearDeadline,
   type ClientContext,
+  deadlineFields,
   deleteBox,
   getDetail,
   lifecycle,
@@ -10,6 +12,7 @@ import {
   remember,
   requestResume,
   resumeBox,
+  setDeadline,
   setTier,
   waitUntilReady
 } from './context.js'
@@ -30,13 +33,14 @@ import { BoxTransport, ControlPlane } from './transport.js'
 import type {
   CallOptions,
   CreateSandboxOptions,
-  DeleteSandboxOptions,
   ForkSandboxOptions,
   JsonObject,
+  SandboxDeadline,
   SandboxDetail,
   SandboxFork,
   SandboxInfo,
   SandboxTier,
+  SetDeadlineOptions,
   TransitionCancelOutcome,
   ZipboxOptions
 } from './types.js'
@@ -74,12 +78,14 @@ export class Sandboxes {
    * deadline; pass a signal to stop waiting (the box keeps booting).
    */
   async create(options: CreateSandboxOptions = {}): Promise<Sandbox> {
-    const body: Record<string, string | boolean> = {}
+    const body: Record<string, string | number | boolean> = {}
     if (options.name !== undefined) body.name = options.name
     if (options.tier !== undefined) body.tier = options.tier
     if (options.sshPublicKey !== undefined) body.sshPublicKey = options.sshPublicKey
     if (options.mailbox !== undefined) body.mailbox = options.mailbox
     if (options.private !== undefined) body.private = options.private
+    if (options.imageUrl !== undefined) body.imageUrl = options.imageUrl
+    Object.assign(body, deadlineFields(options))
     // The answer streamed (conformance README, streamed create); its placed line is
     // never dialled. A server that does not stream answers as before.
     const response = await this.ctx.api.request({
@@ -115,10 +121,11 @@ export class Sandboxes {
    * The box with this name, resumed if it was paused, or a new one created with
    * `options`. Use it to reuse an environment across runs.
    *
-   * The options (tier, SSH key, mailbox, private) apply only when a box is
-   * created. A box that already has this name is returned as it is, even when it
-   * differs (another tier, not private): that is not an error and nothing is
-   * resized. Check `box.tier` and call `setTier` if it matters.
+   * The options (tier, SSH key, mailbox, private, image, delete deadline) apply only
+   * when a box is created. A box that already has this name is returned as it is,
+   * even when it differs (another tier, not private, no deadline): that is not an
+   * error and nothing is resized or armed. Check `box.tier` and call `setTier`, or
+   * `setDeadline`, if it matters.
    */
   async getOrCreate(
     name: string,
@@ -229,14 +236,36 @@ export class Sandboxes {
     return getFork(this.ctx, id, options.signal)
   }
 
-  /** Delete a box. By default a recoverable copy is kept for 30 days. */
-  delete(id: string, options: DeleteSandboxOptions = {}): Promise<void> {
-    return deleteBox(this.ctx, id, options.archive, options.signal)
+  /**
+   * Delete a box, permanently and at once: no copy is kept and every stored backup
+   * of it is purged. Nothing can be recovered.
+   */
+  delete(id: string, options: CallOptions = {}): Promise<void> {
+    return deleteBox(this.ctx, id, options.signal)
   }
 
   /** Move a box to another tier. */
   setTier(id: string, tier: SandboxTier, options: CallOptions = {}): Promise<void> {
     return setTier(this.ctx, id, tier, options.signal)
+  }
+
+  /**
+   * Set or move a box's delete deadline: at that time the server deletes it (within
+   * a minute), permanently as {@link Sandboxes.delete} does, with no client connected,
+   * and nothing is billed after it. Give
+   * `deleteAt` or `ttlSeconds`. A deadline that has already passed can no longer be
+   * moved (`conflict`).
+   */
+  setDeadline(id: string, options: SetDeadlineOptions): Promise<SandboxDeadline> {
+    return setDeadline(this.ctx, id, options)
+  }
+
+  /**
+   * Remove a box's delete deadline; removing none is not an error. A deadline that
+   * has already passed can no longer be removed (`conflict`).
+   */
+  clearDeadline(id: string, options: CallOptions = {}): Promise<SandboxDeadline> {
+    return clearDeadline(this.ctx, id, options.signal)
   }
 }
 
@@ -244,7 +273,7 @@ export class Sandboxes {
 export class Account {
   constructor(private readonly ctx: ClientContext) {}
 
-  /** Who the key belongs to: `{ userId, apiKey }` (`GET /account/whoami`). */
+  /** Who the key belongs to: `{ userId, username, imageUrl, apiKey }` (`GET /account/whoami`). */
   async whoami(options: CallOptions = {}): Promise<JsonObject> {
     const response = await this.ctx.api.request({
       method: 'GET',

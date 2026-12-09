@@ -1,0 +1,48 @@
+{
+  "name": "sandbox_set_deadline_passed",
+  "description": "Moving a deadline that has already passed is refused with conflict (the box is being deleted), raised as the SDK's conflict error and not retried.",
+  "call": {
+    "op": "sandbox.setDeadline",
+    "args": {
+      "id": "sbx_1",
+      "ttlSeconds": 3600
+    }
+  },
+  "exchanges": [
+    {
+      "request": {
+        "method": "PUT",
+        "path": "/sandbox/sbx_1/deadline",
+        "headers": {
+          "authorization": "Bearer zb_TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT",
+          "content-type": "application/json"
+        },
+        "body": {
+          "ttlSeconds": 3600
+        }
+      },
+      "response": {
+        "status": 409,
+        "body": {
+          "error": {
+            "code": "conflict",
+            "message": "This box's delete deadline has passed; it is being deleted.",
+            "requestId": "req_test",
+            "retryable": false,
+            "retryAfterMs": null,
+            "docsUrl": "https://zipbox.ai/docs/errors#conflict"
+          }
+        }
+      }
+    }
+  ],
+  "expect": {
+    "error": {
+      "code": "conflict",
+      "status": 409,
+      "requestId": "req_test",
+      "retryable": false,
+      "docsUrl": "https://zipbox.ai/docs/errors#conflict"
+    }
+  }
+}

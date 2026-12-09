@@ -8,7 +8,8 @@
       "tier": "l",
       "sshPublicKey": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIConformance ci@zipbox",
       "mailbox": true,
-      "private": true
+      "private": true,
+      "imageUrl": "https://imagedelivery.net/hash/abc/public"
     }
   },
   "exchanges": [
@@ -55,7 +56,8 @@
           "tier": "l",
           "sshPublicKey": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIConformance ci@zipbox",
           "mailbox": true,
-          "private": true
+          "private": true,
+          "imageUrl": "https://imagedelivery.net/hash/abc/public"
         }
       },
       "response": {

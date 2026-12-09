@@ -56,8 +56,7 @@ const resumed = await zb.sandboxes.resume(id) // returns the box ready, files an
 await zb.sandboxes.restart(id) // files survive
 await zb.sandboxes.cancelTransition(id) // 'cleared' | 'cancelling' | 'none'; conflict past the point of no return
 await zb.sandboxes.setTier(id, 'm')
-await zb.sandboxes.delete(id) // keeps a recoverable copy for 30 days by default
-await zb.sandboxes.delete(id, { archive: false }) // no recoverable copy
+await zb.sandboxes.delete(id) // permanent and immediate: nothing is kept, nothing can be recovered
 const handle = zb.sandbox(id) // no network call
 ```
 
@@ -73,6 +72,25 @@ resume of a box still on its host). Otherwise the call waits on `GET /sandbox/:i
 which the server answers when the box gets there, with no deadline of its own; an older
 API without `/wait` is polled with backoff instead. A pause that is cancelled before it
 lands raises `conflict`.
+
+## Delete deadline
+
+```ts
+// deleted by the server in an hour, even if this process is long gone
+const job = await zb.sandboxes.create({ name: 'job-42', ttlSeconds: 3600 })
+job.info?.deleteAt // '2026-12-04T13:00:00.000Z'
+await job.setDeadline({ deleteAt: new Date(Date.now() + 2 * 3600_000) }) // move it
+await zb.sandboxes.setDeadline(id, { ttlSeconds: 600 }) // → { deleteAt }
+await job.clearDeadline() // → { deleteAt: null }
+```
+
+At the deadline the server deletes the box, whatever its state, within a minute, and
+nothing is billed after it. That delete is the same as `delete`: permanent, with nothing
+kept to recover. Give `deleteAt` (a `Date`, sent as its `toISOString()`, or an
+ISO 8601 string, sent as it is) or `ttlSeconds` (from when the server accepts the request),
+not both, 60 s to 365 days ahead. `getOrCreate` arms a deadline only on a box it creates.
+Once the deadline has passed it can no longer be moved or removed (`conflict`). Every row
+carries `deleteAt`, null without a deadline.
 
 ## Fork a box
 

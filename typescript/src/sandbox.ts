@@ -1,6 +1,7 @@
 import { sleep } from './backoff.js'
 import {
   cancelTransition,
+  clearDeadline,
   type ClientContext,
   deleteBox,
   getDetail,
@@ -8,6 +9,7 @@ import {
   pauseBox,
   resumeBox,
   retryDelay,
+  setDeadline,
   setPrivate,
   setTier,
   waitUntilReady
@@ -24,7 +26,6 @@ import type {
   CallOptions,
   CommandEventsOptions,
   CommandRecord,
-  DeleteSandboxOptions,
   ExecBackgroundOptions,
   ExecEvent,
   ExecOptions,
@@ -36,10 +37,12 @@ import type {
   PreviewLink,
   PreviewOptions,
   RunCodeLanguage,
+  SandboxDeadline,
   SandboxDetail,
   SandboxFork,
   SandboxStatus,
   SandboxTier,
+  SetDeadlineOptions,
   SshInfo,
   TransitionCancelOutcome
 } from './types.js'
@@ -699,9 +702,19 @@ export class Sandbox {
     return setPrivate(this.ctx, this.id, enabled, options.signal)
   }
 
-  /** Delete the box. */
-  delete(options: DeleteSandboxOptions = {}): Promise<void> {
-    return deleteBox(this.ctx, this.id, options.archive, options.signal)
+  /** Set or move the box's delete deadline (see {@link Sandboxes.setDeadline}). */
+  setDeadline(options: SetDeadlineOptions): Promise<SandboxDeadline> {
+    return setDeadline(this.ctx, this.id, options)
+  }
+
+  /** Remove the box's delete deadline (see {@link Sandboxes.clearDeadline}). */
+  clearDeadline(options: CallOptions = {}): Promise<SandboxDeadline> {
+    return clearDeadline(this.ctx, this.id, options.signal)
+  }
+
+  /** Delete the box, permanently and at once (see {@link Sandboxes.delete}). */
+  delete(options: CallOptions = {}): Promise<void> {
+    return deleteBox(this.ctx, this.id, options.signal)
   }
 
   /**

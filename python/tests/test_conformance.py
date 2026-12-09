@@ -5,6 +5,7 @@ from __future__ import annotations
 import dataclasses
 import json
 from collections.abc import Iterator
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
@@ -83,6 +84,18 @@ def matches(expected: Any, actual: Any, where: str = "result") -> list[str]:
     return [] if expected == actual else [f"{where}: {actual!r} != {expected!r}"]
 
 
+def _deadline_options(a: dict[str, Any]) -> dict[str, Any]:
+    """A fixture's delete deadline as keyword arguments, ``deleteAt`` as a native datetime
+    (the SDK writes its ISO form)."""
+    delete_at = a.get("deleteAt")
+    return {
+        "delete_at": None
+        if delete_at is None
+        else datetime.fromisoformat(delete_at.replace("Z", "+00:00")),
+        "ttl_seconds": a.get("ttlSeconds"),
+    }
+
+
 def _create_options(a: dict[str, Any]) -> dict[str, Any]:
     """The create options a fixture passes, as keyword arguments."""
     return {
@@ -90,6 +103,8 @@ def _create_options(a: dict[str, Any]) -> dict[str, Any]:
         "ssh_public_key": a.get("sshPublicKey"),
         "mailbox": a.get("mailbox"),
         "private": a.get("private"),
+        "image_url": a.get("imageUrl"),
+        **_deadline_options(a),
     }
 
 
@@ -139,7 +154,7 @@ def run_sync_op(zb: Zipbox, op: str, a: dict[str, Any]) -> Any:
         case "sandboxes.setTier":
             return zb.sandboxes.set_tier(a["id"], a["tier"])
         case "sandboxes.delete":
-            return zb.sandboxes.delete(a["id"], archive=a.get("archive"))
+            return zb.sandboxes.delete(a["id"])
     assert box is not None or op.startswith("account.")
     match op:
         case "sandbox.exec":
@@ -174,6 +189,10 @@ def run_sync_op(zb: Zipbox, op: str, a: dict[str, Any]) -> Any:
             return box.preview.create(a["port"], label=a.get("label"))  # type: ignore[union-attr]
         case "sandbox.setPrivate":
             return box.set_private(a["enabled"])  # type: ignore[union-attr]
+        case "sandbox.setDeadline":
+            return box.set_deadline(**_deadline_options(a))  # type: ignore[union-attr]
+        case "sandbox.clearDeadline":
+            return box.clear_deadline()  # type: ignore[union-attr]
         case "tailscale.status":
             return box.tailscale.status()  # type: ignore[union-attr]
         case "tailscale.connect":
@@ -219,7 +238,7 @@ async def run_async_op(zb: AsyncZipbox, op: str, a: dict[str, Any]) -> Any:
         case "sandboxes.setTier":
             return await zb.sandboxes.set_tier(a["id"], a["tier"])
         case "sandboxes.delete":
-            return await zb.sandboxes.delete(a["id"], archive=a.get("archive"))
+            return await zb.sandboxes.delete(a["id"])
         case "sandbox.exec":
             return await box.exec(a["cmd"])
         case "sandbox.execBackground":
@@ -254,6 +273,10 @@ async def run_async_op(zb: AsyncZipbox, op: str, a: dict[str, Any]) -> Any:
             return await box.preview.create(a["port"], label=a.get("label"))
         case "sandbox.setPrivate":
             return await box.set_private(a["enabled"])
+        case "sandbox.setDeadline":
+            return await box.set_deadline(**_deadline_options(a))
+        case "sandbox.clearDeadline":
+            return await box.clear_deadline()
         case "tailscale.status":
             return await box.tailscale.status()
         case "tailscale.connect":

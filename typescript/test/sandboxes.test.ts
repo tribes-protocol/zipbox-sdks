@@ -56,6 +56,108 @@ describe('Sandboxes.create mailbox opt-in', () => {
   })
 })
 
+describe('Sandboxes.create imageUrl', () => {
+  it('sends the card image the caller picked', async () => {
+    const claimBodies: unknown[] = []
+    const zb = new Zipbox({ apiKey: API_KEY, fetch: recordingFetch(claimBodies) })
+
+    await zb.sandboxes.create({ name: 'demo', imageUrl: '/profile-icon/profile-icon-042.svg' })
+
+    expect(claimBodies).toEqual([{ name: 'demo', imageUrl: '/profile-icon/profile-icon-042.svg' }])
+  })
+
+  it('getOrCreate forwards it when it creates the box', async () => {
+    const claimBodies: unknown[] = []
+    const fetchClaim = recordingFetch(claimBodies)
+    const zb = new Zipbox({
+      apiKey: API_KEY,
+      fetch: (input, init) =>
+        new URL(input).pathname === '/sandbox' && init?.method !== 'POST'
+          ? Promise.resolve(new Response('[]', { status: 200 }))
+          : fetchClaim(input, init)
+    })
+
+    await zb.sandboxes.getOrCreate('demo', { imageUrl: 'https://imagedelivery.net/h/abc/public' })
+
+    expect(claimBodies).toEqual([
+      { name: 'demo', imageUrl: 'https://imagedelivery.net/h/abc/public' }
+    ])
+  })
+})
+
+describe('delete deadline', () => {
+  it('sends a Date deleteAt as ISO 8601 on the claim body', async () => {
+    const claimBodies: unknown[] = []
+    const zb = new Zipbox({ apiKey: API_KEY, fetch: recordingFetch(claimBodies) })
+
+    await zb.sandboxes.create({
+      name: 'demo',
+      deleteAt: new Date(Date.UTC(2026, 11, 5, 9, 30, 15, 250))
+    })
+
+    expect(claimBodies).toEqual([{ name: 'demo', deleteAt: '2026-12-05T09:30:15.250Z' }])
+  })
+
+  it('sends a string deleteAt as it is, and ttlSeconds with no clock arithmetic', async () => {
+    const sent: { method: string; path: string; body: unknown }[] = []
+    const zb = new Zipbox({
+      apiKey: API_KEY,
+      fetch: (input, init) => {
+        sent.push({
+          method: init?.method ?? 'GET',
+          path: new URL(input).pathname,
+          body: typeof init?.body === 'string' ? JSON.parse(init.body) : null
+        })
+        return Promise.resolve(
+          new Response(JSON.stringify({ deleteAt: '2026-12-05T09:30:15.000Z' }), { status: 200 })
+        )
+      }
+    })
+
+    const moved = await zb.sandboxes.setDeadline('sbx_1', { deleteAt: '2026-12-05T10:30:15+01:00' })
+    await zb.sandbox('sbx_1').setDeadline({ ttlSeconds: 120 })
+
+    expect(moved).toEqual({ deleteAt: '2026-12-05T09:30:15.000Z' })
+    expect(sent).toEqual([
+      {
+        method: 'PUT',
+        path: '/sandbox/sbx_1/deadline',
+        body: { deleteAt: '2026-12-05T10:30:15+01:00' }
+      },
+      {
+        method: 'PUT',
+        path: '/sandbox/sbx_1/deadline',
+        body: { ttlSeconds: 120 }
+      }
+    ])
+  })
+})
+
+describe('delete', () => {
+  it('sends DELETE /sandbox/:id with no body, from the client and from a box', async () => {
+    const sent: { method: string; path: string; body: unknown }[] = []
+    const zb = new Zipbox({
+      apiKey: API_KEY,
+      fetch: (input, init) => {
+        sent.push({
+          method: init?.method ?? 'GET',
+          path: new URL(input).pathname,
+          body: init?.body ?? null
+        })
+        return Promise.resolve(new Response(JSON.stringify({ success: true }), { status: 200 }))
+      }
+    })
+
+    await zb.sandboxes.delete('sbx_1')
+    await zb.sandbox('sbx_2').delete()
+
+    expect(sent).toEqual([
+      { method: 'DELETE', path: '/sandbox/sbx_1', body: null },
+      { method: 'DELETE', path: '/sandbox/sbx_2', body: null }
+    ])
+  })
+})
+
 // Review follow-ups (audit-ax AX-01): a wait names a remedy the server takes, and a
 // status this SDK does not know keeps waiting instead of throwing a bare value.
 describe('waitReady verdicts', () => {

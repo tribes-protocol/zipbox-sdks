@@ -74,7 +74,9 @@ curl -X PUT https://api.tribes.xyz/sandbox/$ID/tailscale \
   -H 'Content-Type: application/json' -d @envelope.json
 ```
 
-The box joins with `--accept-dns=false --accept-routes=false`, under its own name as the hostname. If the key never reaches the box (the box paused before it arrived), `pending` drops back to false without the state advancing: send a new key. A key that reached the box is spent, so a later failure shows the real Tailscale state instead, such as `needsApproval`.
+The box joins with `--accept-dns=true --accept-routes=false`, under its own name as the hostname. If the key never reaches the box (the box paused before it arrived), `pending` drops back to false without the state advancing: send a new key. A key that reached the box is spent, so a later failure shows the real Tailscale state instead, such as `needsApproval`.
+
+The box takes your tailnet's DNS settings. On a box with a kernel tailnet interface (`tailscale status --json` reports `"TUN": true`), your other devices' MagicDNS names resolve from the box; on one without, reach them with `tailscale nc <device> <port>`. Provider calls keep going through Zipbox whatever DNS your tailnet sets. A box that joined before tailnet DNS was turned on keeps its own DNS until you send it a new key.
 
 The dashboard does the same from **Settings → Tailscale**, or from the "Connect to your tailnet" card when you create a box.
 
@@ -384,7 +386,7 @@ A new box needs a new key; tailnet identities are never copied between boxes.
 ## What is not supported
 
 - **Exit nodes.** The box never uses an exit node (provider calls would leave through it and fail) and is never offered as one. A setting made by hand inside the box is cleared.
-- **Subnet routes and tailnet DNS.** The box joins with `--accept-routes=false` and `--accept-dns=false`.
+- **Subnet routes.** The box joins with `--accept-routes=false`.
 - **Funnel and `tailscale serve`.** A public box already has [preview URLs](https://zipbox.ai/docs/previews.md); a private box serves the same names on your tailnet.
 - **Boxes with company egress lockdown.** They cannot reach Tailscale at all, so `connect` answers `409 tailscale_unavailable_egress_lockdown`.
 - **Boxes on an old ZipOS.** `connect` answers `409 tailscale_requires_update` until the ZipOS update is accepted.

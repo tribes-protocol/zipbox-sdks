@@ -1,6 +1,6 @@
 {
   "name": "sandboxes_delete",
-  "description": "delete \u2192 DELETE /sandbox/:id (archive-first by default; no body).",
+  "description": "delete \u2192 DELETE /sandbox/:id with no body: the box is deleted at once and for good.",
   "call": {
     "op": "sandboxes.delete",
     "args": {

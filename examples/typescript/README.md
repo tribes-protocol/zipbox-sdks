@@ -12,6 +12,7 @@ npx tsx <file>.ts
 | -------------------------------------------------- | ------------------------------------------------------------------------- |
 | [quickstart](quickstart)                           | Create a box, run a command, write and read a file, preview, pause        |
 | [long-running-dev-server](long-running-dev-server) | A background dev server, a public preview URL, re-attaching to its output |
+| [ephemeral-job](ephemeral-job)                     | A box with a delete deadline: the server deletes it, no cleanup call      |
 | [vercel-ai-sdk](vercel-ai-sdk)                     | A box as a tool for the Vercel AI SDK                                     |
 | [openai-agents-sdk](openai-agents-sdk)             | A box as a tool for the OpenAI Agents SDK                                 |
 | [claude-agent-sdk](claude-agent-sdk)               | A box as an in-process MCP tool for the Claude Agent SDK                  |

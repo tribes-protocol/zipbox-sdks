@@ -373,14 +373,77 @@ func TestGetOrCreateSendsEveryCreateOptionOnTheClaim(t *testing.T) {
 	server := httptest.NewServer(mux)
 	defer server.Close()
 	base = server.URL
-	opts := CreateOptions{Tier: "l", SSHPublicKey: "ssh-ed25519 AAAAtest", Mailbox: true, Private: true}
+	opts := CreateOptions{Tier: "l", SSHPublicKey: "ssh-ed25519 AAAAtest", Mailbox: true, Private: true, ImageURL: "/profile-icon/profile-icon-042.svg"}
 	box, err := New("zb_x", WithBaseURL(server.URL)).Sandboxes.GetOrCreate(context.Background(), "ci-runner", opts)
 	if err != nil || box.ID != "sbx_1" {
 		t.Fatalf("%v %v", box, err)
 	}
-	want := map[string]any{"name": "ci-runner", "tier": "l", "sshPublicKey": "ssh-ed25519 AAAAtest", "mailbox": true, "private": true}
+	want := map[string]any{"name": "ci-runner", "tier": "l", "sshPublicKey": "ssh-ed25519 AAAAtest", "mailbox": true, "private": true, "imageUrl": "/profile-icon/profile-icon-042.svg"}
 	if fmt.Sprint(claim) != fmt.Sprint(want) {
 		t.Fatalf("claim body %v, want %v", claim, want)
+	}
+}
+
+// A native time.Time deadline is sent as ISO 8601: UTC, milliseconds, Z, whatever
+// zone it was built in. SetDeadline sends only the fields given.
+func TestDeleteAtIsSentAsISO8601(t *testing.T) {
+	var base string
+	var claim map[string]any
+	var put []string
+	mux := http.NewServeMux()
+	mux.HandleFunc("/sandbox/identity/claim", func(w http.ResponseWriter, r *http.Request) {
+		if err := json.NewDecoder(r.Body).Decode(&claim); err != nil {
+			t.Error(err)
+		}
+		io.WriteString(w, `{"sandboxId":"sbx_1","created":true}`)
+	})
+	mux.HandleFunc("/sandbox/sbx_1", detailHandler(&base, "bt"))
+	mux.HandleFunc("/sandbox/sbx_1/deadline", func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		put = append(put, r.Method+" "+string(body))
+		io.WriteString(w, `{"deleteAt":"2026-12-05T09:30:15.25Z"}`)
+	})
+	server := httptest.NewServer(mux)
+	defer server.Close()
+	base = server.URL
+	c := New("zb_x", WithBaseURL(server.URL))
+	at := time.Date(2026, 12, 5, 10, 30, 15, 250_000_000, time.FixedZone("CET", 3600))
+	if _, err := c.Sandboxes.Create(context.Background(), CreateOptions{Name: "demo", DeleteAt: at}); err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]any{"name": "demo", "deleteAt": "2026-12-05T09:30:15.250Z"}
+	if fmt.Sprint(claim) != fmt.Sprint(want) {
+		t.Fatalf("claim body %v, want %v", claim, want)
+	}
+	got, err := c.Sandbox("sbx_1").SetDeadline(context.Background(), DeadlineOptions{TTLSeconds: 120})
+	if err != nil || got.DeleteAt == nil || !got.DeleteAt.Equal(at) {
+		t.Fatalf("SetDeadline = %+v, %v", got, err)
+	}
+	if len(put) != 1 || put[0] != `PUT {"ttlSeconds":120}` {
+		t.Fatalf("requests %q", put)
+	}
+}
+
+// Delete is permanent and takes no options: DELETE /sandbox/:id with no body, from
+// the service and from a box handle.
+func TestDeleteSendsNoBody(t *testing.T) {
+	var got []string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		got = append(got, r.Method+" "+r.URL.Path+" "+r.Header.Get("Content-Type")+" "+string(body))
+		io.WriteString(w, `{"success":true}`)
+	}))
+	defer server.Close()
+	c := New("zb_x", WithBaseURL(server.URL))
+	if err := c.Sandboxes.Delete(context.Background(), "sbx_1"); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Sandbox("sbx_2").Delete(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"DELETE /sandbox/sbx_1  ", "DELETE /sandbox/sbx_2  "}
+	if fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Fatalf("requests %q, want %q", got, want)
 	}
 }
 

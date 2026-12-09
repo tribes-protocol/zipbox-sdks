@@ -163,6 +163,12 @@ export interface SandboxInfo {
    * Absent from an older control plane.
    */
   allowedActions?: SandboxAction[] | null
+  /**
+   * When the server deletes the box (ISO 8601), whatever its state then: within a
+   * minute of it, and nothing is billed after it. Null: no deadline. Absent from an
+   * older control plane.
+   */
+  deleteAt?: string | null
   createdAt: string
   updatedAt: string
 }
@@ -190,10 +196,40 @@ export interface SandboxDetail extends SandboxInfo {
 }
 
 /**
- * Options for {@link Sandboxes.create}. {@link Sandboxes.getOrCreate} takes the same
- * options minus `name`, and applies them only when it creates the box.
+ * A delete deadline: at that time the server deletes the box, whatever its state,
+ * with no client connected. That delete is permanent, as {@link Sandboxes.delete}:
+ * nothing is kept and nothing can be recovered. Give `deleteAt` or `ttlSeconds`, not both (the server
+ * answers `invalid_request`). The SDK sends what it is given and does no clock
+ * arithmetic of its own.
  */
-export interface CreateSandboxOptions {
+export interface DeleteDeadline {
+  /**
+   * Delete the box at this time: at least 60 s and at most 365 days from now. A
+   * `Date` is sent as its `toISOString()`, a string as it is.
+   */
+  deleteAt?: Date | string
+  /** The same deadline in seconds from when the server accepts the request (60 to 31 536 000). */
+  ttlSeconds?: number
+}
+
+/** Options for {@link Sandboxes.setDeadline} and {@link Sandbox.setDeadline}. */
+export interface SetDeadlineOptions extends DeleteDeadline, CallOptions {}
+
+/**
+ * A box's delete deadline as the server holds it; null when it has none. Once
+ * `deleteAt` has passed, the deadline can no longer be moved or removed (`conflict`).
+ */
+export interface SandboxDeadline {
+  /** When the server deletes the box (ISO 8601), or null. */
+  deleteAt: string | null
+}
+
+/**
+ * Options for {@link Sandboxes.create}. {@link Sandboxes.getOrCreate} takes the same
+ * options minus `name`, and applies them only when it creates the box. The
+ * {@link DeleteDeadline} fields set a delete deadline on the new box.
+ */
+export interface CreateSandboxOptions extends DeleteDeadline {
   /** The box's permanent subdomain. Absent = the account's default box. */
   name?: string
   tier?: SandboxTier
@@ -207,13 +243,13 @@ export interface CreateSandboxOptions {
    * with its key (it is not `ready` until it joins); call `box.tailscale.connect`.
    */
   private?: boolean
-  signal?: AbortSignal
-}
-
-/** Options for {@link Sandboxes.delete}. */
-export interface DeleteSandboxOptions {
-  /** Keep a recoverable copy for 30 days. The server default is true. */
-  archive?: boolean
+  /**
+   * The box's card image on the dashboard: a dashboard icon path
+   * (`/profile-icon/profile-icon-001.svg` to `-100.svg`) or the URL of an image you
+   * uploaded on the dashboard (`https://imagedelivery.net/…`). Any other URL is
+   * refused (400). Default: no image (the dashboard shows the harness logo).
+   */
+  imageUrl?: string
   signal?: AbortSignal
 }
 

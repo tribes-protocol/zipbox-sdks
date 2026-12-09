@@ -117,9 +117,12 @@ type Sandbox struct {
 	// AllowedActions are the lifecycle verbs the box accepts now. A listed verb can
 	// still be refused for a reason outside the box (credit, capacity, an argument).
 	// Nil from an older control plane.
-	AllowedActions []Action  `json:"allowedActions,omitempty"`
-	CreatedAt      time.Time `json:"createdAt"`
-	UpdatedAt      time.Time `json:"updatedAt"`
+	AllowedActions []Action `json:"allowedActions,omitempty"`
+	// DeleteAt is when the server deletes the box, whatever its state then: within
+	// a minute of it, and nothing is billed after it. Nil: no deadline.
+	DeleteAt  *time.Time `json:"deleteAt,omitempty"`
+	CreatedAt time.Time  `json:"createdAt"`
+	UpdatedAt time.Time  `json:"updatedAt"`
 }
 
 // SandboxDetail is one box as GET /sandbox/{id} returns it.
@@ -166,6 +169,20 @@ type CreateOptions struct {
 	// A private box is not ready until it joins your tailnet, so Create returns
 	// once it is running with its key; then call Box.Tailscale.Connect.
 	Private bool
+	// ImageURL is the box's card image on the dashboard: a dashboard icon path
+	// (/profile-icon/profile-icon-001.svg to -100.svg) or the URL of an image you
+	// uploaded on the dashboard (https://imagedelivery.net/…). Any other URL is
+	// refused (400). Empty = no image (the dashboard shows the harness logo).
+	ImageURL string
+	// DeleteAt sets a delete deadline: at that time the server deletes the box
+	// (within a minute), permanently as Delete does, with no client connected, and
+	// nothing is billed after it.
+	// At least 60 s and at most 365 days ahead. Sent as ISO 8601 in UTC. Zero = none.
+	// Give DeleteAt or TTLSeconds, not both (CodeInvalidRequest).
+	DeleteAt time.Time
+	// TTLSeconds is the same deadline in seconds from when the server accepts the
+	// create (60 to 31536000). 0 = none.
+	TTLSeconds int
 }
 
 // SandboxesService manages boxes. Reach it as Client.Sandboxes.
@@ -179,6 +196,27 @@ type createBody struct {
 	SSHPublicKey string `json:"sshPublicKey,omitempty"`
 	Mailbox      bool   `json:"mailbox,omitempty"`
 	Private      bool   `json:"private,omitempty"`
+	ImageURL     string `json:"imageUrl,omitempty"`
+	deadlineBody
+}
+
+// deadlineBody is a delete deadline as the API takes it: only the fields the
+// caller set. Nothing is checked or computed here.
+type deadlineBody struct {
+	DeleteAt   string `json:"deleteAt,omitempty"`
+	TTLSeconds int    `json:"ttlSeconds,omitempty"`
+}
+
+// isoMillis is how a deadline time is sent: UTC with milliseconds and Z, as
+// JavaScript's toISOString writes it (the same in every SDK).
+const isoMillis = "2006-01-02T15:04:05.000Z07:00"
+
+func newDeadlineBody(deleteAt time.Time, ttlSeconds int) deadlineBody {
+	body := deadlineBody{TTLSeconds: ttlSeconds}
+	if !deleteAt.IsZero() {
+		body.DeleteAt = deleteAt.UTC().Format(isoMillis)
+	}
+	return body
 }
 
 type createResponse struct {
@@ -197,7 +235,10 @@ func (s *SandboxesService) Create(ctx context.Context, opts CreateOptions) (*Box
 		"Idempotency-Key": newID(),
 		"Accept":          claimStreamMediaType + ", application/json",
 	}
-	body := createBody{Name: opts.Name, Tier: opts.Tier, SSHPublicKey: opts.SSHPublicKey, Mailbox: opts.Mailbox, Private: opts.Private}
+	body := createBody{
+		Name: opts.Name, Tier: opts.Tier, SSHPublicKey: opts.SSHPublicKey, Mailbox: opts.Mailbox, Private: opts.Private, ImageURL: opts.ImageURL,
+		deadlineBody: newDeadlineBody(opts.DeleteAt, opts.TTLSeconds),
+	}
 	// The answer streamed (conformance README, streamed create); its placed line is
 	// never dialled. An unstreamed answer reads as before.
 	if err := s.client.apiUnwrap(ctx, "POST", "/sandbox/identity/claim", body, &raw, true, headers, readClaimStream); err != nil {
@@ -521,10 +562,11 @@ func (s *SandboxesService) readyBox(id string, detail *SandboxDetail) *Box {
 // not joined a tailnet yet is returned once it is running with its key. opts.Name
 // must be empty or name (CodeInvalidRequest otherwise).
 //
-// The options apply only when a box is created. A box that already has this name
-// is returned as it is, even when it differs (another tier, not private): that is
-// not an error and nothing is resized. Check Box.Detail.Tier and call SetTier if
-// it matters.
+// The options (tier, SSH key, mailbox, private, image, delete deadline) apply only
+// when a box is created. A box that already has this name is returned as it is,
+// even when it differs (another tier, not private, no deadline): that is not an
+// error and nothing is resized or armed. Check Box.Detail.Tier and call SetTier,
+// or SetDeadline, if it matters.
 func (s *SandboxesService) GetOrCreate(ctx context.Context, name string, opts CreateOptions) (*Box, error) {
 	if opts.Name != "" && opts.Name != name {
 		return nil, newError(CodeInvalidRequest, "GetOrCreate("+name+") was given CreateOptions.Name "+opts.Name)
@@ -776,27 +818,58 @@ func (s *SandboxesService) CancelTransition(ctx context.Context, id string) (Tra
 	}
 }
 
-// DeleteOptions configures Delete.
-type DeleteOptions struct {
-	// Archive keeps a recoverable copy for 30 days. Nil = the server default (true).
-	Archive *bool
-}
-
-// Delete deletes a box. A recoverable copy is kept for 30 days unless
-// opts.Archive is false.
-func (s *SandboxesService) Delete(ctx context.Context, id string, opts DeleteOptions) error {
+// Delete deletes a box, permanently and at once: no copy is kept and every
+// stored backup of it is purged. Nothing can be recovered.
+func (s *SandboxesService) Delete(ctx context.Context, id string) error {
 	s.client.forget(id)
-	var body any
-	if opts.Archive != nil {
-		body = map[string]bool{"archiveBeforeDestroy": *opts.Archive}
-	}
-	return s.client.api(ctx, "DELETE", "/sandbox/"+url.PathEscape(id), body, nil, false, nil)
+	return s.client.api(ctx, "DELETE", "/sandbox/"+url.PathEscape(id), nil, nil, false, nil)
 }
 
 // SetTier moves a box to another tier. A running box restarts into it.
 func (s *SandboxesService) SetTier(ctx context.Context, id, tier string) error {
 	s.client.forget(id)
 	return s.client.api(ctx, "POST", "/sandbox/"+url.PathEscape(id)+"/tier", map[string]string{"tier": tier}, nil, false, nil)
+}
+
+// DeadlineOptions sets or moves a delete deadline. Give DeleteAt or TTLSeconds,
+// not both (CodeInvalidRequest).
+type DeadlineOptions struct {
+	// DeleteAt is when the server deletes the box: at least 60 s and at most 365
+	// days ahead. Sent as ISO 8601 in UTC. Zero = not given.
+	DeleteAt time.Time
+	// TTLSeconds is the same deadline in seconds from when the server accepts the
+	// request (60 to 31536000). 0 = not given.
+	TTLSeconds int
+}
+
+// SandboxDeadline is a box's delete deadline as the server holds it; DeleteAt is
+// nil when it has none.
+type SandboxDeadline struct {
+	// DeleteAt is when the server deletes the box, or nil.
+	DeleteAt *time.Time `json:"deleteAt"`
+}
+
+// SetDeadline sets or moves a box's delete deadline: at that time the server
+// deletes the box (within a minute), permanently as Delete does, with no client
+// connected, and nothing is billed after it. A deadline that has already passed can no longer be moved
+// (CodeConflict).
+func (s *SandboxesService) SetDeadline(ctx context.Context, id string, opts DeadlineOptions) (*SandboxDeadline, error) {
+	var out SandboxDeadline
+	body := newDeadlineBody(opts.DeleteAt, opts.TTLSeconds)
+	if err := s.client.api(ctx, "PUT", "/sandbox/"+url.PathEscape(id)+"/deadline", body, &out, false, nil); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// ClearDeadline removes a box's delete deadline; removing none is not an error. A
+// deadline that has already passed can no longer be removed (CodeConflict).
+func (s *SandboxesService) ClearDeadline(ctx context.Context, id string) (*SandboxDeadline, error) {
+	var out SandboxDeadline
+	if err := s.client.api(ctx, "DELETE", "/sandbox/"+url.PathEscape(id)+"/deadline", nil, &out, false, nil); err != nil {
+		return nil, err
+	}
+	return &out, nil
 }
 
 // AccountService reads account state. Reach it as Client.Account.
@@ -814,10 +887,13 @@ type APIKey struct {
 	LastUsedAt *time.Time `json:"lastUsedAt,omitempty"`
 }
 
-// WhoAmI is the identity behind the client's credential.
+// WhoAmI is the identity behind the client's credential. Username and ImageURL
+// are nil until the user sets them.
 type WhoAmI struct {
-	UserID string  `json:"userId"`
-	APIKey *APIKey `json:"apiKey,omitempty"`
+	UserID   string  `json:"userId"`
+	Username *string `json:"username,omitempty"`
+	ImageURL *string `json:"imageUrl,omitempty"`
+	APIKey   *APIKey `json:"apiKey,omitempty"`
 }
 
 // WhoAmI returns the account and key the client authenticates as.

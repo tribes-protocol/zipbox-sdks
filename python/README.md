@@ -35,17 +35,17 @@ async with AsyncZipbox() as zb:
 
 ## What is in it
 
-| Area      | Calls                                                                                                                                                                                                                                                                         |
-| --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Lifecycle | `zb.sandboxes.create(name=, tier=, ssh_public_key=, mailbox=, private=)`, `get_or_create(name, tier=, …)`, `list`, `get`, `wait_ready`, `pause`, `resume` (`stop`, `start` are aliases), `restart`, `cancel_transition`, `delete(id, archive=)`, `set_tier`; `zb.sandbox(id)` |
-| Fork      | `zb.sandboxes.fork(source_id, name=, source_policy=, private=, tailscale_auth_key=, wait=True)` → the new box; `get_fork(child_id)` → `SandboxFork`; `box.fork(name=, source_policy=, …)`, `box.fork_status()`                                                                |
-| Exec      | `box.exec(cmd)` → `ExecResult(id, exit_code, stdout, stderr)`; `exec_stream(cmd)`; `exec_background(cmd)` → `Command`; `run_code("python", code, cwd=)`                                                                                                                       |
-| Commands  | `Command.get()`, `events(since=)`, `wait()`, `stdin(data)`, `close_stdin()`, `signal("TERM")`; `box.commands.list/get/handle/events/stdin/close_stdin/signal`                                                                                                                 |
-| Files     | `box.files.read`, `read_text`, `write`, `list`, `stat`, `mkdir`, `move`, `copy`, `delete`, `upload`, `download`                                                                                                                                                               |
-| PTY       | `box.pty.create(cols=, rows=, client_label=)` / `attach(session_id, …)` → `write`, `resize`, `takeover`, `on_data`, iterate, `detach`, `close`, `wait`                                                                                                                        |
-| Previews  | `box.preview.create(port, label=)` → `Preview(url, label)`; `remove(label)`                                                                                                                                                                                                   |
-| Other     | `box.logs(since=, lines=, unit=)`, `box.ssh_info()`, `box.screenshot()`, `zb.account.balance()`, `usage()`, `whoami()`                                                                                                                                                        |
-| Tailscale | `box.tailscale.status()` → `TailscaleStatus` or `None`; `connect(auth_key)`; `disconnect()`; `box.set_private(enabled)`; `create(private=True)`                                                                                                                               |
+| Area      | Calls                                                                                                                                                                                                                                                                                                                                                                                                   |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Lifecycle | `zb.sandboxes.create(name=, tier=, ssh_public_key=, mailbox=, private=, image_url=, delete_at=, ttl_seconds=)`, `get_or_create(name, tier=, …)`, `list`, `get`, `wait_ready`, `pause`, `resume` (`stop`, `start` are aliases), `restart`, `cancel_transition`, `delete(id)` (permanent and immediate), `set_tier`, `set_deadline(id, delete_at=, ttl_seconds=)`, `clear_deadline(id)`; `zb.sandbox(id)` |
+| Fork      | `zb.sandboxes.fork(source_id, name=, source_policy=, private=, tailscale_auth_key=, wait=True)` → the new box; `get_fork(child_id)` → `SandboxFork`; `box.fork(name=, source_policy=, …)`, `box.fork_status()`                                                                                                                                                                                          |
+| Exec      | `box.exec(cmd)` → `ExecResult(id, exit_code, stdout, stderr)`; `exec_stream(cmd)`; `exec_background(cmd)` → `Command`; `run_code("python", code, cwd=)`                                                                                                                                                                                                                                                 |
+| Commands  | `Command.get()`, `events(since=)`, `wait()`, `stdin(data)`, `close_stdin()`, `signal("TERM")`; `box.commands.list/get/handle/events/stdin/close_stdin/signal`                                                                                                                                                                                                                                           |
+| Files     | `box.files.read`, `read_text`, `write`, `list`, `stat`, `mkdir`, `move`, `copy`, `delete`, `upload`, `download`                                                                                                                                                                                                                                                                                         |
+| PTY       | `box.pty.create(cols=, rows=, client_label=)` / `attach(session_id, …)` → `write`, `resize`, `takeover`, `on_data`, iterate, `detach`, `close`, `wait`                                                                                                                                                                                                                                                  |
+| Previews  | `box.preview.create(port, label=)` → `Preview(url, label)`; `remove(label)`                                                                                                                                                                                                                                                                                                                             |
+| Other     | `box.logs(since=, lines=, unit=)`, `box.ssh_info()`, `box.screenshot()`, `zb.account.balance()`, `usage()`, `whoami()`                                                                                                                                                                                                                                                                                  |
+| Tailscale | `box.tailscale.status()` → `TailscaleStatus` or `None`; `connect(auth_key)`; `disconnect()`; `box.set_private(enabled)`; `create(private=True)`                                                                                                                                                                                                                                                         |
 
 A string command runs under `bash -lc` (your PATH, nvm, pyenv); a list is spawned as argv.
 A command that exits non-zero is a result: check `exit_code`. Relative paths resolve
@@ -68,6 +68,28 @@ final state, else after waiting for it on `GET /sandbox/:id/wait`, with no deadl
 whose Pause was cancelled raises `conflict`. `resume` on a box still `stopping` (a Pause still
 landing) waits that out, then resumes it. `stop` and `start` are aliases that send the same
 requests. On a box object, `box.pause()` / `box.resume()` return the updated detail.
+
+## Delete deadline
+
+```python
+from datetime import datetime, timedelta, timezone
+
+# deleted by the server in an hour, even if this process is long gone
+job = zb.sandboxes.create(name="job-42", ttl_seconds=3600)
+print(job.info.delete_at)  # '2026-12-04T13:00:00.000Z'
+job.set_deadline(delete_at=datetime.now(timezone.utc) + timedelta(hours=2))  # move it
+deadline = zb.sandboxes.set_deadline(job.id, ttl_seconds=600)  # → SandboxDeadline
+job.clear_deadline()  # → SandboxDeadline(None)
+```
+
+At the deadline the server deletes the box, whatever its state, within a minute, and
+nothing is billed after it. That delete is the same as `delete`: permanent, with nothing
+kept to recover. Give `delete_at` (a `datetime`, sent as ISO 8601 in UTC with
+milliseconds, a naive one read as local time; or an ISO 8601 string, sent as it is) or
+`ttl_seconds` (from when the server accepts the request), not both, 60 s to 365 days ahead.
+`get_or_create` arms a deadline only on a box it creates. Once the deadline has passed it can
+no longer be moved or removed (`conflict`). Every row carries `delete_at`, None without a
+deadline.
 
 ## Tailscale and private boxes
 

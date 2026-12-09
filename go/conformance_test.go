@@ -203,8 +203,25 @@ func boolArg(args map[string]any, key string) bool {
 	return v
 }
 
+// deadlineOptions is a fixture's delete deadline, DeleteAt as a native time.Time
+// (the SDK writes its ISO form).
+func deadlineOptions(args map[string]any) DeadlineOptions {
+	opts := DeadlineOptions{}
+	if at := str(args, "deleteAt"); at != "" {
+		opts.DeleteAt, _ = time.Parse(time.RFC3339Nano, at)
+	}
+	if ttl, ok := args["ttlSeconds"].(float64); ok {
+		opts.TTLSeconds = int(ttl)
+	}
+	return opts
+}
+
 func createOptions(args map[string]any) CreateOptions {
-	return CreateOptions{Name: str(args, "name"), Tier: str(args, "tier"), SSHPublicKey: str(args, "sshPublicKey"), Mailbox: boolArg(args, "mailbox"), Private: boolArg(args, "private")}
+	deadline := deadlineOptions(args)
+	return CreateOptions{
+		Name: str(args, "name"), Tier: str(args, "tier"), SSHPublicKey: str(args, "sshPublicKey"), Mailbox: boolArg(args, "mailbox"), Private: boolArg(args, "private"), ImageURL: str(args, "imageUrl"),
+		DeleteAt: deadline.DeleteAt, TTLSeconds: deadline.TTLSeconds,
+	}
 }
 
 // invoke maps a fixture op onto the Go SDK and returns its result as JSON-ready data.
@@ -279,11 +296,7 @@ func invoke(ctx context.Context, c *Client, op string, args map[string]any) (any
 	case "sandboxes.setTier":
 		return nil, c.Sandboxes.SetTier(ctx, id, str(args, "tier"))
 	case "sandboxes.delete":
-		var opts DeleteOptions
-		if archive, ok := args["archive"].(bool); ok {
-			opts.Archive = &archive
-		}
-		return nil, c.Sandboxes.Delete(ctx, id, opts)
+		return nil, c.Sandboxes.Delete(ctx, id)
 	case "sandbox.exec":
 		return box.Exec(ctx, str(args, "cmd"))
 	case "sandbox.execBackground":
@@ -342,6 +355,10 @@ func invoke(ctx context.Context, c *Client, op string, args map[string]any) (any
 		return c.Account.WhoAmI(ctx)
 	case "sandbox.setPrivate":
 		return nil, box.SetPrivate(ctx, boolArg(args, "enabled"))
+	case "sandbox.setDeadline":
+		return box.SetDeadline(ctx, deadlineOptions(args))
+	case "sandbox.clearDeadline":
+		return box.ClearDeadline(ctx)
 	case "tailscale.status":
 		return box.Tailscale.Status(ctx)
 	case "tailscale.connect":

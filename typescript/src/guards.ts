@@ -3,6 +3,7 @@ import type {
   CommandRecord,
   FileEntry,
   JsonObject,
+  SandboxDeadline,
   SandboxDetail,
   SandboxFork,
   SandboxInfo,
@@ -65,6 +66,11 @@ export function isTransitionCancelResult(value: unknown): value is TransitionCan
     isRecord(value) &&
     (value.outcome === 'cleared' || value.outcome === 'cancelling' || value.outcome === 'none')
   )
+}
+
+/** `PUT` and `DELETE /sandbox/:id/deadline`. */
+export function isSandboxDeadline(value: unknown): value is SandboxDeadline {
+  return isRecord(value) && (value.deleteAt === null || typeof value.deleteAt === 'string')
 }
 
 export function isCommandRecord(value: unknown): value is CommandRecord {

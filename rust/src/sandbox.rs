@@ -15,9 +15,9 @@ use crate::files::{resolve_path, Files};
 use crate::pty::PtyClient;
 use crate::tailscale::Tailscale;
 use crate::types::{
-    DeleteOptions, ExecEvent, ExecOptions, ExecRecord, ExecRequestBody, ExecResult, ForkOptions,
-    Language, LogOptions, OutputStream, Preview, SandboxDetail, SandboxFork, SshInfo,
-    TransitionCancelOutcome,
+    DeadlineOptions, ExecEvent, ExecOptions, ExecRecord, ExecRequestBody, ExecResult, ForkOptions,
+    Language, LogOptions, OutputStream, Preview, SandboxDeadline, SandboxDetail, SandboxFork,
+    SshInfo, TransitionCancelOutcome,
 };
 
 /// Captures the desktop (`:10`) with ffmpeg's x11grab, which the platform image
@@ -122,19 +122,28 @@ impl Sandbox {
         self.client.sandboxes().get_fork(&self.id).await
     }
 
-    /// Deletes the box, keeping a recoverable copy for 30 days.
+    /// Deletes the box, permanently and at once (see [`crate::Sandboxes::delete`]).
     pub async fn delete(&self) -> Result<()> {
         self.client.sandboxes().delete(&self.id).await
-    }
-
-    /// [`Sandbox::delete`] with options (`archive: Some(false)` skips the copy).
-    pub async fn delete_with(&self, options: DeleteOptions) -> Result<()> {
-        self.client.sandboxes().delete_with(&self.id, options).await
     }
 
     /// Moves the box to another tier (`xs` … `xxl`).
     pub async fn set_tier(&self, tier: &str) -> Result<()> {
         self.client.sandboxes().set_tier(&self.id, tier).await
+    }
+
+    /// Sets or moves the box's delete deadline (see
+    /// [`crate::Sandboxes::set_deadline`]).
+    pub async fn set_deadline(&self, options: DeadlineOptions) -> Result<SandboxDeadline> {
+        self.client
+            .sandboxes()
+            .set_deadline(&self.id, options)
+            .await
+    }
+
+    /// Removes the box's delete deadline (see [`crate::Sandboxes::clear_deadline`]).
+    pub async fn clear_deadline(&self) -> Result<SandboxDeadline> {
+        self.client.sandboxes().clear_deadline(&self.id).await
     }
 
     /// The box's tailnet: connect, status, disconnect.

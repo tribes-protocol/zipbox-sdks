@@ -103,14 +103,26 @@ func (b *Box) CancelTransition(ctx context.Context) (TransitionCancelOutcome, er
 	return b.client.Sandboxes.CancelTransition(ctx, b.ID)
 }
 
-// Delete deletes the box (see SandboxesService.Delete).
-func (b *Box) Delete(ctx context.Context, opts DeleteOptions) error {
-	return b.client.Sandboxes.Delete(ctx, b.ID, opts)
+// Delete deletes the box, permanently and at once (see SandboxesService.Delete).
+func (b *Box) Delete(ctx context.Context) error {
+	return b.client.Sandboxes.Delete(ctx, b.ID)
 }
 
 // SetTier moves the box to another tier. A running box restarts into it.
 func (b *Box) SetTier(ctx context.Context, tier string) error {
 	return b.client.Sandboxes.SetTier(ctx, b.ID, tier)
+}
+
+// SetDeadline sets or moves the box's delete deadline (see
+// SandboxesService.SetDeadline).
+func (b *Box) SetDeadline(ctx context.Context, opts DeadlineOptions) (*SandboxDeadline, error) {
+	return b.client.Sandboxes.SetDeadline(ctx, b.ID, opts)
+}
+
+// ClearDeadline removes the box's delete deadline (see
+// SandboxesService.ClearDeadline).
+func (b *Box) ClearDeadline(ctx context.Context) (*SandboxDeadline, error) {
+	return b.client.Sandboxes.ClearDeadline(ctx, b.ID)
 }
 
 type boxCreds struct {

@@ -1,0 +1,37 @@
+{
+  "name": "sandbox_set_deadline",
+  "description": "setDeadline → PUT /sandbox/:id/deadline with only the fields given, and returns the deadline the server now holds.",
+  "call": {
+    "op": "sandbox.setDeadline",
+    "args": {
+      "id": "sbx_1",
+      "ttlSeconds": 3600
+    }
+  },
+  "exchanges": [
+    {
+      "request": {
+        "method": "PUT",
+        "path": "/sandbox/sbx_1/deadline",
+        "headers": {
+          "authorization": "Bearer zb_TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT",
+          "content-type": "application/json"
+        },
+        "body": {
+          "ttlSeconds": 3600
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "deleteAt": "2026-12-04T13:00:00Z"
+        }
+      }
+    }
+  ],
+  "expect": {
+    "result": {
+      "deleteAt": "2026-12-04T13:00:00Z"
+    }
+  }
+}

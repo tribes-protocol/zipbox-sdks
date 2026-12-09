@@ -37,7 +37,7 @@ The full message also says that deleted names stay yours, links this page and gi
 
 Choose a fixed set of names up front (`worker-00` … `worker-49`) and always get-or-create one of them. Never use a fresh UUID or timestamp per job: each one spends a name for good. Get-or-create returns the box that has the name, creates it if there is none, and brings a deleted one back under the same name.
 
-The create options (`tier`, `sshPublicKey`, `mailbox`, `private`) apply only when the box is created; a box that already has the name comes back as it is. See [Reuse a box by name](https://zipbox.ai/docs/lifecycle.md#reuse-a-box-by-name).
+The create options (`tier`, `sshPublicKey`, `mailbox`, `private`, `imageUrl`) apply only when the box is created; a box that already has the name comes back as it is. See [Reuse a box by name](https://zipbox.ai/docs/lifecycle.md#reuse-a-box-by-name).
 
 #### TypeScript
 

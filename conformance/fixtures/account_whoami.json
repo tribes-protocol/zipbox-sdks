@@ -1,6 +1,6 @@
 {
   "name": "account_whoami",
-  "description": "account.whoami → GET /account/whoami: the account and key behind the credential.",
+  "description": "account.whoami → GET /account/whoami: the account (id, username, avatar) and key behind the credential.",
   "call": { "op": "account.whoami", "args": {} },
   "exchanges": [
     {
@@ -13,10 +13,19 @@
         "status": 200,
         "body": {
           "userId": "did:privy:u",
+          "username": "alice",
+          "imageUrl": "https://imagedelivery.net/acct/avatar/public",
           "apiKey": { "id": "key-1", "name": "ci", "kind": "manual", "last4": "TTTT" }
         }
       }
     }
   ],
-  "expect": { "result": { "userId": "did:privy:u", "apiKey": { "id": "key-1" } } }
+  "expect": {
+    "result": {
+      "userId": "did:privy:u",
+      "username": "alice",
+      "imageUrl": "https://imagedelivery.net/acct/avatar/public",
+      "apiKey": { "id": "key-1" }
+    }
+  }
 }

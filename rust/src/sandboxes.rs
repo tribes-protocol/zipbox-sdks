@@ -12,8 +12,8 @@ use crate::client::{decode_json, encode, json_body, Body, Zipbox};
 use crate::error::{Error, ErrorCode, Result};
 use crate::sandbox::Sandbox;
 use crate::types::{
-    CreateOptions, DeleteOptions, ForkOptions, SandboxDetail, SandboxFork, SandboxInfo,
-    TransitionCancelOutcome,
+    CreateOptions, DeadlineOptions, ForkOptions, SandboxDeadline, SandboxDetail, SandboxFork,
+    SandboxInfo, TransitionCancelOutcome,
 };
 
 const READINESS: [&str; 7] = [
@@ -302,8 +302,8 @@ impl Sandboxes {
 
     /// The running box named `name`, creating it with the default options if the
     /// account has none. A paused box of that name is resumed. See
-    /// [`Sandboxes::get_or_create_with`] to create it with a tier, SSH key, mailbox
-    /// or private mode.
+    /// [`Sandboxes::get_or_create_with`] to create it with a tier, SSH key, mailbox,
+    /// private mode, card image or delete deadline.
     pub async fn get_or_create(&self, name: &str) -> Result<Sandbox> {
         self.get_or_create_with(name, CreateOptions::default())
             .await
@@ -313,10 +313,11 @@ impl Sandboxes {
     /// none. `options.name` must be `None` or `name`
     /// ([`ErrorCode::InvalidRequest`] otherwise).
     ///
-    /// The options apply only when a box is created. A box that already has this
-    /// name is returned as it is, even when it differs (another tier, not
-    /// private): that is not an error and nothing is resized. Check its tier and
-    /// call [`Sandboxes::set_tier`] if it matters.
+    /// The options (tier, SSH key, mailbox, private, image, delete deadline) apply
+    /// only when a box is created. A box that already has this name is returned as
+    /// it is, even when it differs (another tier, not private, no deadline): that is
+    /// not an error and nothing is resized or armed. Check its tier and call
+    /// [`Sandboxes::set_tier`], or [`Sandboxes::set_deadline`], if it matters.
     pub async fn get_or_create_with(&self, name: &str, options: CreateOptions) -> Result<Sandbox> {
         if options.name.as_deref().is_some_and(|n| n != name) {
             return Err(Error::new(
@@ -493,21 +494,16 @@ impl Sandboxes {
         Ok(result.outcome)
     }
 
-    /// Deletes a box, keeping a recoverable copy for 30 days.
+    /// Deletes a box, permanently and at once: no copy is kept and every stored
+    /// backup of it is purged. Nothing can be recovered.
     pub async fn delete(&self, id: &str) -> Result<()> {
-        self.delete_with(id, DeleteOptions::default()).await
-    }
-
-    /// [`Sandboxes::delete`] with options: `archive: Some(false)` skips the
-    /// recoverable copy.
-    pub async fn delete_with(&self, id: &str, options: DeleteOptions) -> Result<()> {
         self.forget(id);
-        let body = match options.archive {
-            Some(archive) => json_body(&serde_json::json!({ "archiveBeforeDestroy": archive })),
-            None => Body::None,
-        };
         self.client
-            .api_unit(Method::DELETE, &format!("/sandbox/{}", encode(id)), body)
+            .api_unit(
+                Method::DELETE,
+                &format!("/sandbox/{}", encode(id)),
+                Body::None,
+            )
             .await
     }
 
@@ -519,6 +515,36 @@ impl Sandboxes {
                 Method::POST,
                 &format!("/sandbox/{}/tier", encode(id)),
                 json_body(&serde_json::json!({ "tier": tier })),
+            )
+            .await
+    }
+
+    /// Sets or moves a box's delete deadline: at that time the server deletes the
+    /// box (within a minute), with no client connected, and nothing is billed after
+    /// it. A deadline that has already passed can no longer be moved
+    /// ([`ErrorCode::Conflict`]).
+    pub async fn set_deadline(
+        &self,
+        id: &str,
+        options: DeadlineOptions,
+    ) -> Result<SandboxDeadline> {
+        self.client
+            .api_json(
+                Method::PUT,
+                &format!("/sandbox/{}/deadline", encode(id)),
+                json_body(&options),
+            )
+            .await
+    }
+
+    /// Removes a box's delete deadline; removing none is not an error. A deadline
+    /// that has already passed can no longer be removed ([`ErrorCode::Conflict`]).
+    pub async fn clear_deadline(&self, id: &str) -> Result<SandboxDeadline> {
+        self.client
+            .api_json(
+                Method::DELETE,
+                &format!("/sandbox/{}/deadline", encode(id)),
+                Body::None,
             )
             .await
     }

@@ -1,0 +1,52 @@
+{
+  "name": "sandboxes_create_with_ttl",
+  "description": "create with ttlSeconds sends it on the claim body as given (no clock arithmetic in the client); the box it returns carries the deadline the server armed.",
+  "call": {
+    "op": "sandboxes.create",
+    "args": {
+      "name": "job-1",
+      "ttlSeconds": 3600
+    }
+  },
+  "exchanges": [
+    {
+      "request": {
+        "method": "POST",
+        "path": "/sandbox/identity/claim",
+        "headers": {
+          "authorization": "Bearer zb_TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT",
+          "idempotency-key": "{{ANY}}",
+          "content-type": "application/json"
+        },
+        "body": {
+          "name": "job-1",
+          "ttlSeconds": 3600
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "sandboxId": "sbx_1",
+          "name": "job-1",
+          "status": "running",
+          "created": true,
+          "ready": true,
+          "readiness": "ready",
+          "httpsReady": true,
+          "baseUrl": "{{BASE}}",
+          "boxToken": "bt_test_token",
+          "phase": "running",
+          "allowedActions": ["pause", "restart", "delete", "fork"],
+          "deleteAt": "2026-12-04T13:00:00Z"
+        }
+      }
+    }
+  ],
+  "expect": {
+    "result": {
+      "id": "sbx_1",
+      "ready": true,
+      "deleteAt": "2026-12-04T13:00:00Z"
+    }
+  }
+}
