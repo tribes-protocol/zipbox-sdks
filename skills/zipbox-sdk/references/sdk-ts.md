@@ -6,7 +6,7 @@
 
 The @zipbox/sdk package - install, quickstart, every method, streaming with AsyncIterable, PTY reconnect and AbortSignal.
 
-`@zipbox/sdk` is a thin client over the [REST API](https://zipbox.ai/docs/http-api.md) and the [Box API](https://zipbox.ai/docs/box-api.md). It uses only `fetch` and `WebSocket`, runs on Node 20+, Bun and Deno, and ships its own `.d.ts` types and JSDoc on every method. API keys are for servers: never ship one to a browser page (the control plane refuses requests that carry an `Origin` header). On Node 20, pass a `WebSocket` constructor (e.g. from the `ws` package) to use PTYs; Node 22+ has one built in.
+`@zipbox/sdk` is a thin client over the [REST API](https://zipbox.ai/docs/http-api.md) and the [Box API](https://zipbox.ai/docs/box-api.md). It uses `fetch` and `WebSocket` (and on Node, `undici`, to connect to a box's host address: `directConnect` below), runs on Node 20+, Bun and Deno, and ships its own `.d.ts` types and JSDoc on every method. API keys are for servers: never ship one to a browser page (the control plane refuses requests that carry an `Origin` header). On Node 20 with `directConnect` off, pass a `WebSocket` constructor (e.g. from the `ws` package) to use PTYs; Node 22+ has one built in, and with `directConnect` on the SDK opens them itself.
 
 ## Install
 
@@ -49,10 +49,13 @@ const zb = new Zipbox({
   pollIntervalMs: 1000, // first readiness check; grows 1.25x, with jitter
   pollMaxIntervalMs: 10_000, // cap on the readiness checks
   ptyBaseDelayMs: 500, // first PTY reconnect delay
-  ptyMaxDelayMs: 30_000 // cap on the PTY reconnect delay
-  // also: fetch, WebSocket
+  ptyMaxDelayMs: 30_000, // cap on the PTY reconnect delay
+  directConnect: true // dial a box at its host address (Node, no proxy)
+  // also: fetch, WebSocket (either turns directConnect off)
 })
 ```
+
+`directConnect` (default `true`) connects to a box at the host address the API names (`directIpv4`) instead of resolving its name, with the TLS server name, the certificate check and `Host` still the box's host, so a new or resumed box answers as soon as its host serves it, without waiting for its DNS record ([Connecting without DNS](https://zipbox.ai/docs/http-api.md#connecting-without-dns)). It applies on Node only, when you pass neither `fetch` nor `WebSocket` and no `HTTPS_PROXY`/`ALL_PROXY` is set; elsewhere (Bun, Deno, a Worker, behind a proxy) the SDK reaches boxes by name, as with `false`. It brings in `undici`, loaded on Node only. A bundler does not follow that import: to keep direct dial in a bundled Node app (Lambda, tsup, ncc), mark `undici` external and ship it in `node_modules`; where it cannot be loaded the SDK reaches boxes by name. Set `false` on a network that cannot reach IPv4 addresses.
 
 No request has a timeout unless you pass an `AbortSignal`.
 

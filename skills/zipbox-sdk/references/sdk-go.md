@@ -58,7 +58,9 @@ func main() {
 
 ## Client
 
-`zipbox.New(apiKey, opts...)` returns a `*Client`. It reads `ZIPBOX_API_KEY` when `apiKey` is empty and `ZIPBOX_API_URL` for the control plane (default `https://api.tribes.xyz`). Options: `WithBaseURL`, `WithHTTPClient`, `WithMaxRetries` (default 3), `WithBackoff(base, max)` for retries and command stream reconnects (default 500 ms, 30 s), `WithPollInterval(min, max)` for the readiness checks in `Create` (default 1 s growing by 1.25× to 10 s, with jitter), `WithPtyBackoff(base, max)` for PTY reconnects (default 500 ms, 30 s). Nothing has a deadline unless your `ctx` does.
+`zipbox.New(apiKey, opts...)` returns a `*Client`. It reads `ZIPBOX_API_KEY` when `apiKey` is empty and `ZIPBOX_API_URL` for the control plane (default `https://api.tribes.xyz`). Options: `WithBaseURL`, `WithHTTPClient`, `WithMaxRetries` (default 3), `WithBackoff(base, max)` for retries and command stream reconnects (default 500 ms, 30 s), `WithPollInterval(min, max)` for the readiness checks in `Create` (default 1 s growing by 1.25× to 10 s, with jitter), `WithPtyBackoff(base, max)` for PTY reconnects (default 500 ms, 30 s), `WithDirectConnect` (default `true`). Nothing has a deadline unless your `ctx` does.
+
+`WithDirectConnect(true)` connects to a box at the host address the API names (`DirectIPv4`) instead of resolving its name, with the TLS server name, the certificate check and `Host` still the box's host, so a new or resumed box answers as soon as its host serves it, without waiting for its DNS record ([Connecting without DNS](https://zipbox.ai/docs/http-api.md#connecting-without-dns)). It applies while the client's transport is nil or an `*http.Transport` (it dials on a copy; yours is never changed) and no proxy applies (`HTTPS_PROXY`, `ALL_PROXY`, or the transport's `Proxy`); otherwise boxes are reached by name, as with `false`. Pass `WithDirectConnect(false)` on a network that cannot reach IPv4 addresses.
 
 ## Boxes
 

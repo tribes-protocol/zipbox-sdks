@@ -147,6 +147,7 @@ func (c *Client) storeCreds(id string, detail *SandboxDetail) *boxCreds {
 	}
 	c.creds[id] = creds
 	c.lastOrigins[id] = creds
+	c.rememberAddress(creds.baseURL, detail.DirectIPv4)
 	c.mu.Unlock()
 	return creds
 }

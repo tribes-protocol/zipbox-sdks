@@ -1,10 +1,13 @@
 //! The client, its configuration and the request machinery shared by every call.
 
 use std::collections::HashMap;
+use std::net::IpAddr;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use reqwest::header::{HeaderMap, HeaderValue, ACCEPT, AUTHORIZATION, CONTENT_TYPE, RETRY_AFTER};
+use reqwest::header::{
+    HeaderMap, HeaderName, HeaderValue, ACCEPT, AUTHORIZATION, CONTENT_TYPE, RETRY_AFTER,
+};
 use reqwest::{Method, Response};
 use serde::de::DeserializeOwned;
 use serde::Serialize;
@@ -12,6 +15,7 @@ use serde::Serialize;
 use crate::account::Account;
 use crate::backoff::Backoff;
 use crate::claimstream::read_claim_stream;
+use crate::direct::{self, Addresses, DIRECT_CONNECT_HEADER};
 use crate::error::{Error, ErrorCode, Result};
 use crate::sandbox::Sandbox;
 use crate::sandboxes::Sandboxes;
@@ -60,6 +64,10 @@ pub(crate) struct Inner {
     /// The last access each box answered on, kept when `boxes` drops it: a paused
     /// box's detail has none, and its resume pre-connects to the one it had.
     pub last_origins: Mutex<HashMap<String, BoxAccess>>,
+    /// Whether this client dials box addresses itself (rule 14).
+    pub direct: bool,
+    /// The address each box host was named at, which the client's resolver answers.
+    pub addresses: Addresses,
 }
 
 /// How long a private box's reachability probe may take before the box counts as
@@ -101,6 +109,8 @@ pub(crate) struct BoxAccess {
     pub private: bool,
     /// A private box this client has reached at least once.
     pub reachable: bool,
+    /// The address to connect to instead of resolving `base_url`'s host (rule 14).
+    pub address: Option<IpAddr>,
 }
 
 impl std::fmt::Debug for BoxAccess {
@@ -114,7 +124,9 @@ impl std::fmt::Debug for BoxAccess {
 }
 
 impl BoxAccess {
-    fn from_detail(detail: &SandboxDetail) -> Option<BoxAccess> {
+    /// The access a ready detail names. `direct`: whether this client dials the address
+    /// the detail names, if any.
+    fn from_detail(detail: &SandboxDetail, direct: bool) -> Option<BoxAccess> {
         match (detail.ready, &detail.base_url, &detail.box_token) {
             (true, Some(base), Some(token)) => Some(BoxAccess {
                 base_url: base.trim_end_matches('/').to_string(),
@@ -126,6 +138,11 @@ impl BoxAccess {
                     .unwrap_or_else(|| detail.info.id.clone()),
                 private: detail.info.private_mode,
                 reachable: false,
+                address: detail
+                    .direct_ipv4
+                    .as_deref()
+                    .filter(|_| direct)
+                    .and_then(|address| address.parse().ok()),
             }),
             _ => None,
         }
@@ -201,6 +218,7 @@ pub struct ZipboxBuilder {
     pty_base_delay: Duration,
     pty_max_delay: Duration,
     http: Option<reqwest::Client>,
+    direct_connect: bool,
 }
 
 impl Default for ZipboxBuilder {
@@ -216,6 +234,7 @@ impl Default for ZipboxBuilder {
             pty_base_delay: Duration::from_millis(500),
             pty_max_delay: Duration::from_secs(30),
             http: None,
+            direct_connect: true,
         }
     }
 }
@@ -283,6 +302,18 @@ impl ZipboxBuilder {
         self
     }
 
+    /// Connect to a box at the host address the API names (`direct_ipv4`) instead of
+    /// resolving its name, with TLS server name, certificate check and `Host` still the
+    /// box's host. The API then answers ready as soon as the host serves the box, without
+    /// waiting for its public DNS record. Default true. It applies only to the client's
+    /// own HTTP client (not one passed to [`ZipboxBuilder::http_client`]) and while no
+    /// `HTTPS_PROXY`/`ALL_PROXY` is set; otherwise boxes are reached by name, as with
+    /// false. Set false on a network that cannot reach IPv4 addresses.
+    pub fn direct_connect(mut self, enabled: bool) -> Self {
+        self.direct_connect = enabled;
+        self
+    }
+
     /// Builds the client. Fails when no API key was given or found in the env.
     pub fn build(self) -> Result<Zipbox> {
         let api_key = self
@@ -300,9 +331,11 @@ impl ZipboxBuilder {
             .or_else(|| std::env::var("ZIPBOX_API_URL").ok())
             .filter(|u| !u.is_empty())
             .unwrap_or_else(|| DEFAULT_API_URL.to_string());
+        let addresses = Addresses::default();
+        let direct = self.direct_connect && self.http.is_none() && !direct::proxied();
         let http = match self.http {
             Some(http) => http,
-            None => reqwest::Client::builder()
+            None => direct::http_builder(direct.then(|| addresses.clone()))
                 .user_agent(USER_AGENT)
                 .build()
                 .map_err(Error::transport)?,
@@ -321,6 +354,8 @@ impl ZipboxBuilder {
                 pty_max_delay: self.pty_max_delay,
                 boxes: Mutex::new(HashMap::new()),
                 last_origins: Mutex::new(HashMap::new()),
+                direct,
+                addresses,
             }),
         })
     }
@@ -378,12 +413,24 @@ impl Zipbox {
             url: &url,
             auth: &auth,
             body,
-            extra,
+            extra: self.control_headers(extra),
             retry,
             box_unsent: None,
             claim_stream: false,
         })
         .await
+    }
+
+    /// A control-plane request's headers: `Zipbox-Connect: direct` when this client dials
+    /// box addresses itself.
+    fn control_headers(&self, mut extra: HeaderMap) -> HeaderMap {
+        if self.inner.direct {
+            extra.insert(
+                HeaderName::from_static(DIRECT_CONNECT_HEADER),
+                HeaderValue::from_static("direct"),
+            );
+        }
+        extra
     }
 
     /// POST /sandbox/identity/claim asking for its answer streamed: the answer comes back
@@ -396,7 +443,7 @@ impl Zipbox {
             url: &url,
             auth: &auth,
             body,
-            extra,
+            extra: self.control_headers(extra),
             retry: true,
             box_unsent: None,
             claim_stream: true,
@@ -444,7 +491,8 @@ impl Zipbox {
     }
 
     pub(crate) fn remember(&self, detail: &SandboxDetail) {
-        if let Some(mut access) = BoxAccess::from_detail(detail) {
+        if let Some(mut access) = BoxAccess::from_detail(detail, self.inner.direct) {
+            self.remember_address(&access);
             let mut boxes = self.inner.boxes.lock().expect("box cache");
             // Reachability survives a token refresh, never a move or a privacy change.
             access.reachable = boxes.get(&detail.info.id).is_some_and(|previous| {
@@ -457,6 +505,25 @@ impl Zipbox {
                 .insert(detail.info.id.clone(), access.clone());
             boxes.insert(detail.info.id.clone(), access);
         }
+    }
+
+    /// Records the address a ready detail named for its origin's host, for the client's
+    /// resolver, or forgets the host's address when it named none.
+    fn remember_address(&self, access: &BoxAccess) {
+        if !self.inner.direct {
+            return;
+        }
+        let Some(host) = url::Url::parse(&access.base_url)
+            .ok()
+            .and_then(|url| url.host_str().map(str::to_string))
+        else {
+            return;
+        };
+        let mut addresses = self.inner.addresses.lock().expect("direct addresses");
+        match access.address {
+            Some(address) => addresses.insert(host, address),
+            None => addresses.remove(&host),
+        };
     }
 
     /// Opens a connection to the box's last known origin on the shared pool, in the
@@ -516,7 +583,7 @@ impl Zipbox {
             None => {
                 self.inner.boxes.lock().expect("box cache").remove(id);
                 let detail = self.detail(id).await?;
-                BoxAccess::from_detail(&detail)
+                BoxAccess::from_detail(&detail, self.inner.direct)
                     .ok_or_else(|| crate::sandboxes::box_not_ready_error(id, &detail))?
             }
         };
@@ -531,7 +598,7 @@ impl Zipbox {
         self.inner.boxes.lock().expect("box cache").remove(id);
         let ready = self.sandboxes().wait_ready(id).await?;
         let detail = ready.info().expect("wait_ready returns the detail it read");
-        let access = BoxAccess::from_detail(detail)
+        let access = BoxAccess::from_detail(detail, self.inner.direct)
             .ok_or_else(|| crate::sandboxes::box_not_ready_error(id, detail))?;
         self.reach(id, access).await
     }
@@ -804,6 +871,7 @@ mod tests {
             name: "build".into(),
             private: true,
             reachable: false,
+            address: None,
         };
         let deadline = Duration::from_millis(300);
         let started = Instant::now();
@@ -844,6 +912,7 @@ mod tests {
             name: "build".into(),
             private: true,
             reachable: false,
+            address: None,
         };
         zb.probe_private("sbx_1", &access, Duration::from_secs(5))
             .await
@@ -864,12 +933,58 @@ mod tests {
             name: "build".into(),
             private: true,
             reachable: false,
+            address: None,
         };
         let err = zb
             .probe_private("sbx_1", &access, Duration::from_secs(5))
             .await
             .unwrap_err();
         assert_eq!(err.code, ErrorCode::BoxPrivateUnreachable);
+    }
+
+    // Rule 14: the header goes only with a client that owns its dial.
+    #[test]
+    fn says_direct_only_when_it_owns_the_dial() {
+        let header = |zb: Zipbox| {
+            zb.control_headers(reqwest::header::HeaderMap::new())
+                .get("zipbox-connect")
+                .map(|value| value.to_str().unwrap().to_string())
+        };
+        let key = "zb_TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT";
+        assert_eq!(header(Zipbox::new(key).unwrap()), Some("direct".into()));
+        let off = Zipbox::builder().api_key(key).direct_connect(false).build();
+        assert_eq!(header(off.unwrap()), None);
+        let injected = Zipbox::builder()
+            .api_key(key)
+            .http_client(reqwest::Client::new())
+            .build();
+        assert_eq!(header(injected.unwrap()), None);
+    }
+
+    // A detail's address is the box's only while this client dials directly.
+    #[test]
+    fn caches_the_address_only_when_direct() {
+        let detail: crate::types::SandboxDetail = serde_json::from_value(serde_json::json!({
+            "id": "sbx_1",
+            "status": "running",
+            "createdAt": "2026-12-10T00:00:00Z",
+            "updatedAt": "2026-12-10T00:00:00Z",
+            "ready": true,
+            "baseUrl": "https://box--a.zbox.sh",
+            "boxToken": "bt",
+            "directIpv4": "203.0.113.7"
+        }))
+        .unwrap();
+        let address = BoxAccess::from_detail(&detail, true).unwrap().address;
+        assert_eq!(address, Some("203.0.113.7".parse().unwrap()));
+        assert_eq!(
+            BoxAccess::from_detail(&detail, false).unwrap().address,
+            None
+        );
+        let zb = Zipbox::new("zb_TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT").unwrap();
+        zb.remember(&detail);
+        let addresses = zb.inner.addresses.lock().unwrap();
+        assert_eq!(addresses.get("box--a.zbox.sh"), address.as_ref());
     }
 
     #[test]

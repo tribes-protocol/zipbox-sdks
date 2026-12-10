@@ -181,10 +181,10 @@ The box's own routes predate the envelope and answer `{"error":"<message>"}` (so
 These never reach a server:
 
 - **No API key** - the SDK found no key argument and no `ZIPBOX_API_KEY`. Raised as `unauthorized` ("no API key: …"); the CLI says "not logged in: run `zipbox login`, or set ZIPBOX_API_KEY".
-- **No WebSocket** - the TypeScript SDK on Node 20 has no built-in `WebSocket` for PTYs. Raised as `invalid_request` ("no WebSocket available: …"); pass `WebSocket` (e.g. from the `ws` package) to `new Zipbox()`.
+- **No WebSocket** - the TypeScript SDK on Node 20 with `directConnect` off has no built-in `WebSocket` for PTYs. Raised as `invalid_request` ("no WebSocket available: …"); pass `WebSocket` (e.g. from the `ws` package) to `new Zipbox()`.
 - **Unsupported `runCode` language** - anything but `python`, `node` or `bash`, raised as `invalid_request`.
 - **Private box off the tailnet** - a box call on a box with `privateMode: true` that does not answer a 5-second probe of its `/challenge` raises `box_private_unreachable` instead of hanging.
-- **Transport errors** - DNS, TLS or a dropped connection. Retried like `unavailable` on safe requests. A box's address needs DNS for `box--<name>.zbox.sh`; SSH additionally needs IPv6. A box call that failed before anything was sent (a refused connection, DNS, a failed TLS handshake) is retried on every method, after the SDK re-reads the box: a new box's `baseUrl` changes once, a few minutes after create. That retry has no attempt limit; a box that was paused, failed to start or was deleted ends it with `box_not_running`, `start_failed` or `conflict`.
+- **Transport errors** - DNS, TLS or a dropped connection. Retried like `unavailable` on safe requests. A box's address needs DNS for `box--<name>.zbox.sh`, unless the client connects to its `directIpv4` (the SDKs' and CLI's default where they own the connection: [Connecting without DNS](https://zipbox.ai/docs/http-api.md#connecting-without-dns)); SSH additionally needs IPv6. A box call that failed before anything was sent (a refused connection, DNS, a failed TLS handshake) is retried on every method, after the SDK re-reads the box: a new box's `baseUrl` changes once, a few minutes after create. That retry has no attempt limit; a box that was paused, failed to start or was deleted ends it with `box_not_running`, `start_failed` or `conflict`.
 
 ## Retries
 

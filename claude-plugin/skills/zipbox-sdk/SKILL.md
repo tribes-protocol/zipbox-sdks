@@ -233,10 +233,9 @@ GitHub in zipbox.ai Settings: `box.exec("git clone https://github.com/org/repo")
 - **Pause what you start.** No idle timeout exists to clean up after you.
 - **Relative paths** resolve under `/root/workspace`; raw HTTP box routes need absolute paths.
 - **Do not retry `exec` blindly** — it runs the command again. The SDKs only retry safe requests, plus any box call that never reached the box (refused connection, DNS, failed TLS handshake): they re-read the box first, because a new box's `baseUrl` moves once, to `box--<name>`, a few minutes after create. Keep one client and let it follow; with raw HTTP, re-read `GET /sandbox/:id` on a connect error.
-- **Files over 250 MiB** fail with `invalid_request`; move them with `exec`
-  (`curl`, `git`, `rsync`) instead.
-- **Keys cannot** mint keys, approve OAuth apps, buy credit or connect GitHub — send
-  the user to the dashboard for those.
+- **A new or resumed box is ready before its DNS record.** The SDKs and CLI connect to a box at its host address (`directIpv4`, by the box's own TLS name) by default, so they see it ready as soon as it serves. With raw HTTP, send `Zipbox-Connect: direct` and dial `curl --resolve "<box host>:443:<directIpv4>"`. Behind a proxy, with your own HTTP client (TypeScript `fetch`/`WebSocket`, Python or Rust `http_client`, a Go transport that is not an `*http.Transport`), in Bun, Deno or a Worker, or in a Node bundle that left `undici` out, they connect by name and wait for the record. On a network that cannot reach IPv4 addresses, set `directConnect: false` (`direct_connect=False`, `WithDirectConnect(false)`).
+- **Files over 250 MiB** fail with `invalid_request`; move them with `exec` (`curl`, `git`, `rsync`) instead.
+- **Keys cannot** mint keys, approve OAuth apps, buy credit or connect GitHub — send the user to the dashboard for those.
 
 ## Limits
 

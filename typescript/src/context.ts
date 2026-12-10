@@ -1,4 +1,5 @@
 import { backoffDelay, sleep } from './backoff.js'
+import type { DirectDialer } from './direct.js'
 import { ZipboxError } from './errors.js'
 import { isSandboxDeadline, isSandboxDetail, isTransitionCancelResult, readJson } from './guards.js'
 import { endedError, pauseEndedError, readinessOf } from './readiness.js'
@@ -25,6 +26,8 @@ export interface ClientContext {
   ptyMaxDelayMs: number
   random: () => number
   WebSocket: WebSocketConstructor | undefined
+  /** Dials box addresses (rule 14); null when this client resolves every name. */
+  direct: DirectDialer | null
 }
 
 export function boxPath(id: string, suffix = ''): string {

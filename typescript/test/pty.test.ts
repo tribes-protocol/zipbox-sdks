@@ -223,6 +223,34 @@ describe('pty', () => {
     expect(sockets).toHaveLength(1)
   })
 
+  it('ends with an error when the socket cannot be made, instead of retrying it', async () => {
+    let constructed = 0
+    class RefusingSocket extends FakeSocket {
+      constructor(url: string, protocols?: string | string[]) {
+        super(url, protocols)
+        sockets.pop()
+        constructed++
+        throw new SyntaxError(`The subprotocol '${String(protocols)}' is invalid for ${url}`)
+      }
+    }
+    const zb = new Zipbox({
+      apiKey: 'zb_test',
+      baseUrl: 'https://api.test',
+      fetch: fetchMock,
+      WebSocket: RefusingSocket
+    })
+    // The first dial has already failed when the caller gets its PTY: a listener added
+    // now is still told.
+    const pty = await zb.sandbox('sbx_1').pty.create()
+    const ends: string[][] = []
+    pty.onEnd((reason, detail) => ends.push([reason, detail]))
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(constructed).toBe(1)
+    expect(ends).toHaveLength(1)
+    expect(ends[0]?.[0]).toBe('error')
+    expect(ends[0]?.[1]).toContain('is invalid for wss://demo.zbox.sh')
+  })
+
   it('stops on exit and reports the code', async () => {
     const pty = await client().sandbox('sbx_1').pty.create()
     await vi.advanceTimersByTimeAsync(0)

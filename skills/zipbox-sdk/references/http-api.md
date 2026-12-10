@@ -117,18 +117,40 @@ Other fields are internal and may change without notice.
 
 ## GET /sandbox/:id and the box token
 
-`GET /sandbox/:id` adds five fields to the row:
+`GET /sandbox/:id` adds six fields to the row:
 
-- `ready` - the box is running and serving you, and accepts every live key's token. Only then can you call it.
+- `ready` - the box is running and serving you, and accepts every live key's token. Only then can you call it. Unless the request sent `Zipbox-Connect: direct` ([below](#connecting-without-dns)), `ready` also waits until the box's name resolves to its host at a public resolver, which after a create or a resume onto another host can take from seconds to minutes.
 - `readiness` - whether the box will answer, from the same gate as `ready` ([above](#status-phase-and-readiness)).
 - `httpsReady` - `baseUrl` completes a TLS handshake with a trusted certificate. A box never waits for its certificate to boot, so a freshly named or restarted box can be `ready` a few seconds to minutes before this turns true; until then a request fails in the TLS handshake, before anything is sent, and is safe to retry. The SDKs retry it for you.
 - `baseUrl` - the box's HTTPS origin, e.g. `https://box--demo.zbox.sh`, or `https://box.demo.zbox.sh` while the box is [private](https://zipbox.ai/docs/tailscale.md#make-a-box-private). Null until `ready`. Previews live under the name, not this origin: `https://<label>.demo.zbox.sh`. It is not permanent: a freshly created box answers first on the machine's boot address (`box--<another-name>.zbox.sh`), and its `baseUrl` changes once, to `box--<name>`, a few minutes after create, when its own name resolves everywhere. Both origins answer while it changes. A client that gets a connect or TLS failure on a box call (nothing was sent) reads `GET /sandbox/:id` again and retries on the `baseUrl` it returns. The SDKs do this for you.
 - `boxToken` - the bearer the box accepts for **this key on this box**. Null until `ready`, and always null when the dashboard calls the route.
+- `directIpv4` - the address of the box's host, set only when the request sent `Zipbox-Connect: direct` and the box is `ready` and public; null otherwise ([below](#connecting-without-dns)).
 
 ```sh
 curl https://api.tribes.xyz/sandbox/$ID \
   -H "Authorization: Bearer $ZIPBOX_API_KEY"
 ```
+
+## Connecting without DNS
+
+A box's name gets its public DNS record after the box serves, and after a resume onto another host the record still names the old host for a while. A client that connects to the box's host address itself does not need the record, and can say so with one request header on any `/sandbox` route:
+
+```sh
+curl https://api.tribes.xyz/sandbox/$ID \
+  -H "Authorization: Bearer $ZIPBOX_API_KEY" \
+  -H "Zipbox-Connect: direct"
+```
+
+With it, `ready` (and `readiness: ready`) comes the moment the box's host serves it, without waiting for the record, and the answer carries `directIpv4`: connect to that address on port 443, with the TLS server name and `Host` set to `baseUrl`'s host, and verify the certificate against that host. The certificate is checked as usual, so a wrong address fails the handshake instead of reaching another box, and the box token still gates every call. `/wait`, create, pause, resume and restart answer the same way. `GET /sandbox/:id` again after a box call that reached nothing (nothing was sent) gives the current address.
+
+```sh
+curl https://box--demo.zbox.sh/exec \
+  --resolve "box--demo.zbox.sh:443:$DIRECT_IPV4" \
+  -H "Authorization: Bearer $BOX_TOKEN" -H "Content-Type: application/json" \
+  -d '{"cmd":"uname -a"}'
+```
+
+The header is honoured only with an API key; the dashboard always waits for the record. A private box has no `directIpv4`, and neither has a box answered without the header: connect to those by name. The SDKs and the CLI send the header and dial the address by default where they own the connection, which is not behind an HTTP proxy, not with an HTTP client you passed in (TypeScript `fetch` or `WebSocket`, Go a transport that is not an `*http.Transport`, Python or Rust `http_client`), and not in Bun, Deno, a Cloudflare Worker or a Node bundle that left `undici` out; there they connect by name. Turn it off with `directConnect: false` (Python and Rust `direct_connect`, Go `WithDirectConnect(false)`) on a network that cannot reach IPv4 addresses.
 
 ```json
 {
@@ -173,7 +195,7 @@ curl -X POST https://api.tribes.xyz/sandbox/$ID/resume \
   -H "Authorization: Bearer $ZIPBOX_API_KEY"
 ```
 
-Both answer with the box in the same shape as `GET /sandbox/:id` (the row plus `phase`, `allowedActions`, `readiness`, `ready`, `httpsReady`, `baseUrl` and `boxToken`):
+Both answer with the box in the same shape as `GET /sandbox/:id` (the row plus `phase`, `allowedActions`, `readiness`, `ready`, `httpsReady`, `baseUrl`, `boxToken` and `directIpv4`):
 
 - `200` - the final state. The box's host answered within the request: a pause reads `status: paused`, `readiness: paused`; a resume reads `ready: true`, `readiness: ready`, with its `baseUrl` and `boxToken`, so you can call it at once.
 - `202` - the box in transition (`phase` `stopping` or `starting`, `readiness: settling`). The host has not answered yet, or the resume is a boot from cold storage; the change carries on by itself. Wait for it with `GET /sandbox/:id/wait` ([below](#waiting-for-a-box)).
@@ -259,7 +281,7 @@ curl -X POST https://api.tribes.xyz/sandbox/$ID/fork \
 
 `POST /sandbox/identity/claim` accepts an `Idempotency-Key` header. Replaying the same key within 24 hours returns the original answer instead of creating a second box, so a create that timed out on your side is always safe to retry. The SDKs send one automatically.
 
-With `Accept: application/x-ndjson`, a create that places a box answers as a stream. The first line, sent the moment the box is placed, is `{"type":"placed","sandboxId":"…","baseUrl":"…"}`. It is informational: do not resolve or connect to that `baseUrl` before the last line. Its DNS record may not exist yet, and an early lookup can land on the zone's black-hole wildcard (`*.zbox.sh` answers `192.0.2.1` / `100::` for a name with no record) or cache the NXDOMAIN for the zone's 1800 s minimum, so the box's first call would fail. Use the `baseUrl` in the final answer. The last line is `{"type":"answer","status":200,"headers":{…},"body":{…}}`: the status, headers and body the create would have answered without the stream. Everything answered before the box is placed (a refusal, a replayed `Idempotency-Key`, a private box) comes back as a plain answer with its own status. A stream that ends before its `answer` line is safe to retry with the same `Idempotency-Key`. The SDKs do all of this for you.
+With `Accept: application/x-ndjson`, a create that places a box answers as a stream. The first line, sent the moment the box is placed, is `{"type":"placed","sandboxId":"…","baseUrl":"…"}`. It is informational: do not resolve or connect to that `baseUrl` before the last line. Its DNS record may not exist yet, and an early lookup can land on the zone's black-hole wildcard (`*.zbox.sh` answers `192.0.2.1` / `100::` for a name with no record) or cache the NXDOMAIN for the zone's 1800 s minimum, so the box's first call would fail. Use the `baseUrl` in the final answer, and its `directIpv4` when you sent `Zipbox-Connect: direct`. The last line is `{"type":"answer","status":200,"headers":{…},"body":{…}}`: the status, headers and body the create would have answered without the stream. Everything answered before the box is placed (a refusal, a replayed `Idempotency-Key`, a private box) comes back as a plain answer with its own status. A stream that ends before its `answer` line is safe to retry with the same `Idempotency-Key`. The SDKs do all of this for you.
 
 `POST /sandbox/:id/fork` **requires** one (`400 invalid_request` without it). The same key with the same body returns the same `202`, operation and new box, also after the fork has been cancelled; the same key with a different body answers `409 idempotency_mismatch`. Generate one per fork you mean to make and reuse it on every retry of that fork; the SDKs do.
 

@@ -19,11 +19,20 @@ type DataListener = (data: string) => void
 type ExitListener = (code: number | null) => void
 type EndListener = (reason: PtyEndReason, detail: string) => void
 
+interface PtyEnd {
+  reason: PtyEndReason
+  detail: string
+}
+
 function randomId(): string {
   return crypto.randomUUID().replace(/-/g, '').slice(0, 16)
 }
 
-function websocketCtor(ctx: ClientContext): WebSocketConstructor {
+// Null when the client dials through its own undici (rule 14), which needs no
+// constructor. A client whose undici did not load opens sockets as one that never
+// dials directly does.
+async function websocketCtor(ctx: ClientContext): Promise<WebSocketConstructor | null> {
+  if (ctx.direct !== null && (await ctx.direct.ready())) return null
   const ctor = ctx.WebSocket ?? globalThis.WebSocket
   if (typeof ctor !== 'function') {
     throw new ZipboxError({
@@ -53,7 +62,7 @@ export class PtyApi {
   }
 
   private async open(sessionId: string, owned: boolean, options: PtyCreateOptions): Promise<Pty> {
-    const ctor = websocketCtor(this.ctx)
+    const ctor = await websocketCtor(this.ctx)
     // Surface box_not_running/unauthorized/box_private_unreachable now rather than
     // as a silent reconnect loop.
     await this.ctx.boxes.reach(this.sandboxId)
@@ -75,7 +84,7 @@ interface PtyParams {
   sandboxId: string
   sessionId: string
   owned: boolean
-  ctor: WebSocketConstructor
+  ctor: WebSocketConstructor | null
   options: PtyCreateOptions
 }
 
@@ -95,7 +104,7 @@ export class Pty {
   private readonly ctx: ClientContext
   private readonly sandboxId: string
   private readonly owned: boolean
-  private readonly ctor: WebSocketConstructor
+  private readonly ctor: WebSocketConstructor | null
   private readonly clientLabel: string
   private ws: WebSocketLike | null = null
   private cols: number | null
@@ -105,6 +114,7 @@ export class Pty {
   // The cached box may be stale: the next dial re-reads it with the readiness wait.
   private stale = false
   private ended = false
+  private end: PtyEnd | null = null
   // Aborted when the PTY ends, so a readiness wait in flight stops with it.
   private readonly lifetime = new AbortController()
   private pending: string[] = []
@@ -138,8 +148,18 @@ export class Pty {
     return () => this.exitListeners.delete(listener)
   }
 
-  /** The PTY stopped for good (exit, close, detach, taken over, unknown session). */
+  /**
+   * The PTY stopped for good (exit, close, detach, taken over, unknown session, error).
+   * A listener added after it ended is still told, so an end before the first dial
+   * (a socket that could not be made) is never lost.
+   */
   onEnd(listener: EndListener): () => void {
+    const end = this.end
+    if (end !== null) {
+      queueMicrotask(() => {
+        listener(end.reason, end.detail)
+      })
+    }
     this.endListeners.add(listener)
     return () => this.endListeners.delete(listener)
   }
@@ -217,9 +237,12 @@ export class Pty {
     if (this.connectedOnce) url.searchParams.set('resume', '1')
     let ws: WebSocketLike
     try {
-      ws = new this.ctor(url.toString(), [SUBPROTOCOL, box.token])
-    } catch {
-      this.scheduleReconnect()
+      ws = await this.open(url.toString(), [SUBPROTOCOL, box.token], box.directIpv4)
+    } catch (error) {
+      // Nothing was dialled: the socket could not be made from this URL and token (a
+      // dial that fails ends in `onclose`, below). The same call fails the same way, so
+      // the PTY ends with the error instead of retrying it forever.
+      this.finish('error', error instanceof Error ? error.message : String(error))
       return
     }
     this.ws = ws
@@ -288,6 +311,24 @@ export class Pty {
     }
   }
 
+  // A socket to the box: through the client's own undici when it dials directly (at the
+  // box's address when its detail named one), else with the WebSocket constructor.
+  private async open(
+    url: string,
+    protocols: string[],
+    address: string | null
+  ): Promise<WebSocketLike> {
+    if (this.ctor !== null) return new this.ctor(url, protocols)
+    if (this.ctx.direct === null) throw new Error('no WebSocket constructor')
+    const ws = await this.ctx.direct.webSocket(address, url, protocols)
+    // Ended while undici loaded: this socket has no PTY to serve.
+    if (this.ended) {
+      ws.close()
+      throw new Error('the PTY ended')
+    }
+    return ws
+  }
+
   private scheduleReconnect(): void {
     if (this.ended || this.reconnectTimer !== null) return
     const delay = backoffDelay({
@@ -331,6 +372,7 @@ export class Pty {
   private finish(reason: PtyEndReason, detail: string): void {
     if (this.ended) return
     this.ended = true
+    this.end = { reason, detail }
     this.lifetime.abort()
     if (this.reconnectTimer !== null) clearTimeout(this.reconnectTimer)
     this.reconnectTimer = null

@@ -103,6 +103,17 @@ waits one rung of its backoff (500 ms doubling to 30 s, with jitter), re-reads t
 same wait, and retries on the address that read returns, with no attempt limit; the wait's
 verdict on a paused, failed or deleted box ends it. See [zipbox.ai/docs/http-api#status-phase-and-readiness](https://zipbox.ai/docs/http-api#status-phase-and-readiness).
 
+Every SDK connects to a box at the host address the API names (`directIpv4`) instead of
+resolving its name, with the TLS server name, the certificate check and `Host` still the box's
+host (`directConnect`, Python and Rust `direct_connect`, Go `WithDirectConnect`; default on).
+It sends `Zipbox-Connect: direct` to the control plane, which then answers `ready` as soon as
+the box's host serves it, without waiting for its public DNS record. It applies only where the
+SDK owns the connection and no proxy applies (not with a TypeScript `fetch` or `WebSocket`, a Go
+transport that is not an `*http.Transport` or a Python or Rust `http_client` passed in, not in
+Bun, Deno or a Worker, not in a Node bundle that left `undici` out); there boxes are reached by
+name, as before. See
+[zipbox.ai/docs/http-api#connecting-without-dns](https://zipbox.ai/docs/http-api#connecting-without-dns).
+
 `tailscale.connect` seals the auth key on the caller's machine to the box's own
 `agentPublicKey` (P-256 ECDH → HKDF-SHA256 → AES-256-GCM, the same envelope the dashboard
 seals) and sends only the ciphertext, so Zipbox never holds the key. Every SDK reproduces the
@@ -140,6 +151,29 @@ mirror `tribes-protocol/zipbox-sdks` (Apache-2.0), which the package registries 
 module resolution point at.
 
 ## Release notes
+
+### 0.4.0 (2026-12-10)
+
+A new or resumed box answers as soon as its host serves it. Every SDK connects to a box at the
+host address the API names (`directIpv4`), with the TLS server name, the certificate check and
+`Host` still the box's own host, and sends `Zipbox-Connect: direct`, so the API answers `ready`
+without waiting for the box's public DNS record, which used to hold a create or a resume onto
+another host for seconds to minutes:
+
+- New option `directConnect` (TypeScript), `direct_connect` (Python, Rust builder),
+  `WithDirectConnect` (Go), on by default. It applies only where the SDK owns the connection
+  and no `HTTPS_PROXY`/`ALL_PROXY` is set: TypeScript on Node with no `fetch` or `WebSocket`
+  passed, Go with a nil or `*http.Transport` transport, Python and Rust without `http_client`.
+  Python also counts a macOS or Windows system proxy. Otherwise boxes are reached by name, as
+  in 0.3.0. Turn it off on a network that cannot reach IPv4 addresses.
+- A detail carries `directIpv4` (Python and Rust `direct_ipv4`, Go `DirectIPv4`).
+- The TypeScript SDK depends on `undici` 6.29.2, loaded on Node only; with `directConnect`
+  on, a PTY on Node 20 needs no `WebSocket` passed. A bundler does not follow that import: mark
+  `undici` external and ship it in `node_modules` to keep direct dial in a bundled app. Where
+  it cannot be loaded the SDK sends no header and reaches boxes by name, as 0.3.0 did.
+- TypeScript `pty.onEnd` also tells a listener added after the PTY ended, and a PTY whose
+  socket cannot be made ends with `error` instead of retrying.
+- An older API ignores the header and names no address: the SDK then resolves the name.
 
 ### 0.3.0 (2026-12-09)
 

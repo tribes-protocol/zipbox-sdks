@@ -126,6 +126,10 @@ func matchRequest(ex exchange, r *http.Request, body []byte, previous http.Heade
 	}
 	for name, value := range want.Headers {
 		got := r.Header.Get(name)
+		// net/http moves Host out of the header map.
+		if strings.EqualFold(name, "host") {
+			got = r.Host
+		}
 		if value == "{{ANY}}" {
 			if got == "" {
 				return fmt.Sprintf("header %s missing", name)
@@ -465,7 +469,7 @@ func TestConformance(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			text := strings.NewReplacer("{{BASE}}", base, "{{HOST}}", u.Hostname(), "{{DEAD}}", deadOrigin(t)).Replace(string(raw))
+			text := strings.NewReplacer("{{BASE}}", base, "{{HOST}}", u.Hostname(), "{{PORT}}", u.Port(), "{{DEAD}}", deadOrigin(t)).Replace(string(raw))
 			var fx fixture
 			if err := json.Unmarshal([]byte(text), &fx); err != nil {
 				t.Fatalf("parse fixture: %v", err)

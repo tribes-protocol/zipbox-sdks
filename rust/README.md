@@ -62,6 +62,12 @@ async fn main() -> zipbox::Result<()> {
   connect, DNS, TLS handshake) re-reads the box with the wait below and retries there,
   with backoff and no attempt ceiling. A paused, failed or deleted box ends the call with
   the wait's error.
+- `Zipbox::builder().direct_connect(true)` (the default) connects to a box at the host
+  address the API names (`direct_ipv4`), with the TLS server name, the certificate check and
+  `Host` still the box's host, so a new or resumed box answers as soon as its host serves it,
+  without waiting for its DNS record ([zipbox.ai/docs/http-api#connecting-without-dns](https://zipbox.ai/docs/http-api#connecting-without-dns)). It applies to the client's own HTTP client (not
+  one passed to `http_client`) while no `HTTPS_PROXY`/`ALL_PROXY` is set. Pass `false` on a
+  network that cannot reach IPv4 addresses.
 
 ## Tailscale and private boxes
 

@@ -1,4 +1,5 @@
 import { sleep } from './backoff.js'
+import type { DirectDialer } from './direct.js'
 import { ZipboxError } from './errors.js'
 import { isSandboxDetail, readJson } from './guards.js'
 import { type HttpBody, type HttpClient, type HttpMethod, isUnsentFailure } from './http.js'
@@ -15,7 +16,14 @@ export interface ApiRequest {
   signal?: AbortSignal | undefined
 }
 
-/** The control plane: `Authorization: Bearer <apiKey>` on every request. */
+/** What a client that dials box addresses itself tells the control plane (rule 14). */
+const DIRECT_HEADERS: Record<string, string> = { 'zipbox-connect': 'direct' }
+
+/**
+ * The control plane: `Authorization: Bearer <apiKey>` on every request, and
+ * `Zipbox-Connect: direct` when this client dials box addresses itself, which it
+ * knows only once its dialer has loaded.
+ */
 export class ControlPlane {
   // ES-private so `console.log`/`util.inspect` of a client never prints the key.
   readonly #apiKey: string
@@ -23,16 +31,22 @@ export class ControlPlane {
   constructor(
     private readonly http: HttpClient,
     private readonly baseUrl: string,
-    apiKey: string
+    apiKey: string,
+    private readonly direct: DirectDialer | null
   ) {
     this.#apiKey = apiKey
   }
 
-  request(request: ApiRequest): Promise<Response> {
+  async request(request: ApiRequest): Promise<Response> {
+    const direct = this.direct !== null && (await this.direct.ready())
     return this.http.send({
       method: request.method,
       url: `${this.baseUrl}${request.path}`,
-      headers: { authorization: `Bearer ${this.#apiKey}`, ...request.headers },
+      headers: {
+        authorization: `Bearer ${this.#apiKey}`,
+        ...(direct ? DIRECT_HEADERS : {}),
+        ...request.headers
+      },
       ...(request.body === undefined ? {} : { body: request.body }),
       ...(request.retry === undefined ? {} : { retry: request.retry }),
       ...(request.unwrap === undefined ? {} : { unwrap: request.unwrap }),
@@ -60,6 +74,8 @@ export type ReadinessWait = (id: string, signal: AbortSignal | undefined) => Pro
 export interface ResolvedBox {
   baseUrl: string
   token: string
+  /** The address to connect to instead of resolving `baseUrl`'s host (rule 14), or null. */
+  directIpv4: string | null
   detail: SandboxDetail
 }
 
@@ -93,7 +109,12 @@ function resolvedFromDetail(detail: SandboxDetail): ResolvedBox | null {
   if (!detail.ready || typeof detail.baseUrl !== 'string' || typeof detail.boxToken !== 'string') {
     return null
   }
-  return { baseUrl: detail.baseUrl.replace(/\/+$/, ''), token: detail.boxToken, detail }
+  return {
+    baseUrl: detail.baseUrl.replace(/\/+$/, ''),
+    token: detail.boxToken,
+    directIpv4: typeof detail.directIpv4 === 'string' ? detail.directIpv4 : null,
+    detail
+  }
 }
 
 /**
@@ -151,14 +172,17 @@ export class BoxTransport {
   preconnect(id: string): BoxPreconnect | null {
     const last = this.#lastOrigins.get(id)
     if (last === undefined || last.detail.privateMode === true) return null
-    return this.preconnectOrigin(last.baseUrl)
+    return this.preconnectOrigin(last.baseUrl, last.directIpv4)
   }
 
-  /** Open a connection to `baseUrl`. Never awaited and never retried. */
-  preconnectOrigin(baseUrl: string): BoxPreconnect {
+  /**
+   * Open a connection to `baseUrl`, at `address` when the box's detail named one.
+   * Never awaited and never retried.
+   */
+  preconnectOrigin(baseUrl: string, address: string | null): BoxPreconnect {
     const origin = baseUrl.replace(/\/+$/, '')
     const controller = new AbortController()
-    this.http.preconnect(`${origin}${PRECONNECT_PATH}`, controller.signal)
+    this.http.preconnect(`${origin}${PRECONNECT_PATH}`, address, controller.signal)
     return { baseUrl: origin, controller }
   }
 
@@ -270,6 +294,7 @@ export class BoxTransport {
     return this.http.send({
       method: request.method,
       url: `${box.baseUrl}${request.path}`,
+      ...(box.directIpv4 === null ? {} : { address: box.directIpv4 }),
       headers: { authorization: `Bearer ${box.token}`, ...request.headers },
       ...(request.body === undefined ? {} : { body: request.body }),
       ...(request.retry === undefined ? {} : { retry: request.retry }),

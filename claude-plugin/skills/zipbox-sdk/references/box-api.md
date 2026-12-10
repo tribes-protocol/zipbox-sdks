@@ -17,7 +17,7 @@ curl https://api.tribes.xyz/sandbox/$ID \
   -H "Authorization: Bearer $ZIPBOX_API_KEY"
 ```
 
-When `ready` is `true`, the answer carries `baseUrl` (the origin to call) and `boxToken`. Send the token as a bearer on every box request:
+When `ready` is `true`, the answer carries `baseUrl` (the origin to call) and `boxToken`. With `-H "Zipbox-Connect: direct"` it is `ready` as soon as the box's host serves it and also carries `directIpv4`: connect to that address with the TLS server name and `Host` set to `baseUrl`'s host (`curl --resolve "<host>:443:$DIRECT_IPV4"`), without waiting for the box's DNS record ([Connecting without DNS](https://zipbox.ai/docs/http-api.md#connecting-without-dns)). Send the token as a bearer on every box request:
 
 ```sh
 curl "$BASE/exec" -H "Authorization: Bearer $BOX_TOKEN" ...
@@ -29,7 +29,7 @@ The box token is derived from your key and this one box. It has **no expiry and 
 
 A box that is not `ready` (paused, starting) has no `baseUrl`; the SDKs raise `box_not_running` without calling it.
 
-**Moved origin.** A freshly created box answers first on its machine's boot address, and its `baseUrl` changes once, to `box--<name>`, a few minutes after create; both answer while it changes. If a box call fails before anything was sent (refused connection, DNS, a failed TLS handshake), read `GET /sandbox/:id` again and retry on the `baseUrl` it returns, with backoff. The SDKs do this for you, with no attempt limit: a box that has been paused, failed to start or been deleted ends the call with that error instead.
+**Moved origin.** A freshly created box answers first on its machine's boot address, and its `baseUrl` changes once, to `box--<name>`, a few minutes after create; both answer while it changes. If a box call fails before anything was sent (refused connection, DNS, a failed TLS handshake), read `GET /sandbox/:id` again and retry on the `baseUrl` it returns (and its `directIpv4`, which moves with the box's host), with backoff. The SDKs do this for you, with no attempt limit: a box that has been paused, failed to start or been deleted ends the call with that error instead.
 
 **Private boxes.** A box with `privateMode: true` serves this API itself, only to devices on your tailnet, at `https://box.<name>.zbox.sh` - the `baseUrl` its row carries while it is private. The SDKs probe `<baseUrl>/challenge` with a 5-second deadline before their first call; off the tailnet they raise `box_private_unreachable` instead of hanging ([Tailscale](https://zipbox.ai/docs/tailscale.md#reaching-a-private-box)).
 

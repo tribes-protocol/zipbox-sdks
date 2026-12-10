@@ -632,6 +632,7 @@ mod tests {
                     name: "box".into(),
                     private: false,
                     reachable: false,
+                    address: None,
                 },
             );
             assert_eq!(client.sandbox("box").box_host().await.unwrap(), apex);

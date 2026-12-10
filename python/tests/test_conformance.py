@@ -305,6 +305,7 @@ def _load(server: MockServer, path: Path) -> dict[str, Any]:
         {
             "{{BASE}}": base,
             "{{HOST}}": urlparse(base).hostname or "",
+            "{{PORT}}": str(urlparse(base).port),
             "{{DEAD}}": dead_origin(),
         },
     )

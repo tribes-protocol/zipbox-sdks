@@ -143,6 +143,10 @@ type SandboxDetail struct {
 	// BoxToken is the per-key, per-box bearer the box accepts. The SDK manages
 	// it; it is exposed for curl and debugging.
 	BoxToken *string `json:"boxToken,omitempty"`
+	// DirectIPv4 is the box's host address, for a client that dials it itself
+	// (WithDirectConnect): connect there on BaseURL's port with TLS server name and
+	// Host set to BaseURL's host. Nil otherwise.
+	DirectIPv4 *string `json:"directIpv4,omitempty"`
 }
 
 // MarshalJSON leaves BoxToken out: it is a credential, and a detail printed or

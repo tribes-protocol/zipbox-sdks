@@ -31,6 +31,14 @@ def _timeout(request: HttpRequest) -> dict[str, Any]:
     return {"timeout": httpx.Timeout(request.timeout_s)}
 
 
+def _extensions(request: HttpRequest) -> dict[str, Any]:
+    # A box dialled at its address (rule 14): httpcore sends this server name and checks
+    # the certificate against it, not against the address in the URL.
+    if request.server_name is None:
+        return {}
+    return {"extensions": {"sni_hostname": request.server_name}}
+
+
 class _StreamState:
     def __init__(self, response: Any, chunks: Any) -> None:
         self.response = response
@@ -56,6 +64,7 @@ class HttpxSyncTransport:
                 headers=request.headers,
                 content=request.body,
                 **_timeout(request),
+                **_extensions(request),
             )
             response = self._client.send(built, stream=request.stream)
         except httpx.TransportError as error:
@@ -102,7 +111,9 @@ class HttpxSyncTransport:
 
     def _preconnect(self, request: HttpRequest) -> None:
         with contextlib.suppress(Exception):
-            self._client.request(request.method, request.url, headers=request.headers)
+            self._client.request(
+                request.method, request.url, headers=request.headers, **_extensions(request)
+            )
 
     def drop_preconnect(self, handle: Any) -> None:
         """Perform a ``DropPreconnect`` effect. A blocking request cannot be stopped
@@ -131,6 +142,7 @@ class HttpxAsyncTransport:
                 headers=request.headers,
                 content=request.body,
                 **_timeout(request),
+                **_extensions(request),
             )
             response = await self._client.send(built, stream=request.stream)
         except httpx.TransportError as error:
@@ -181,7 +193,9 @@ class HttpxAsyncTransport:
 
     async def _preconnect(self, request: HttpRequest) -> None:
         with contextlib.suppress(Exception):
-            await self._client.request(request.method, request.url, headers=request.headers)
+            await self._client.request(
+                request.method, request.url, headers=request.headers, **_extensions(request)
+            )
 
     def drop_preconnect(self, handle: Any) -> None:
         """Perform a ``DropPreconnect`` effect: cancel the task if it still runs."""

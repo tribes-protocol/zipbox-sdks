@@ -304,6 +304,9 @@ class SandboxDetail(SandboxInfo):
     # every wait reads. ready, settling, awaits_tailnet, paused, start_failed, deleting
     # or gone. None from an older control plane (the SDK then reads ready and status).
     readiness: str | None = None
+    # The box's host address, for a client that dials it itself (``direct_connect``):
+    # the SDK connects there with TLS server name and Host set to base_url's host.
+    direct_ipv4: str | None = None
 
     @classmethod
     def from_json(cls, data: dict[str, Any]) -> SandboxDetail:
@@ -315,6 +318,7 @@ class SandboxDetail(SandboxInfo):
             base_url=_opt_str(data.get("baseUrl")),
             https_ready=data.get("httpsReady") is True,
             readiness=_opt_str(data.get("readiness")),
+            direct_ipv4=_opt_str(data.get("directIpv4")),
         )
 
 

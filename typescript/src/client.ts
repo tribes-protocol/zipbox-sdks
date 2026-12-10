@@ -16,6 +16,7 @@ import {
   setTier,
   waitUntilReady
 } from './context.js'
+import { currentRuntime, DirectDialer, dialsDirect, PROXY_VARIABLES } from './direct.js'
 import { ZipboxError } from './errors.js'
 import { forkBox, getFork } from './fork.js'
 import {
@@ -334,18 +335,27 @@ export class Zipbox {
       ''
     )
     const fetchImpl = options.fetch ?? ((input: string, init?: RequestInit) => fetch(input, init))
+    const direct = dialsDirect({
+      option: options.directConnect ?? true,
+      fetchInjected: options.fetch !== undefined,
+      webSocketInjected: options.WebSocket !== undefined,
+      runtime: currentRuntime(),
+      env: Object.fromEntries(PROXY_VARIABLES.map((name) => [name, env(name)]))
+    })
+    const dialer = direct ? new DirectDialer() : null
     const random = Math.random
     const maxRetries = options.maxRetries ?? 3
     const retryBaseDelayMs = options.retryBaseDelayMs ?? 500
     const retryMaxDelayMs = options.retryMaxDelayMs ?? 30_000
     const http = new HttpClient({
       fetch: fetchImpl,
+      direct: dialer,
       maxRetries,
       retryBaseDelayMs,
       retryMaxDelayMs,
       random
     })
-    const api = new ControlPlane(http, baseUrl, apiKey)
+    const api = new ControlPlane(http, baseUrl, apiKey, dialer)
     this.ctx = {
       api,
       // A box request that reached nothing re-reads the box with the wait create uses.
@@ -357,7 +367,8 @@ export class Zipbox {
       ptyBaseDelayMs: options.ptyBaseDelayMs ?? 500,
       ptyMaxDelayMs: options.ptyMaxDelayMs ?? 30_000,
       random,
-      WebSocket: options.WebSocket
+      WebSocket: options.WebSocket,
+      direct: dialer
     }
     this.sandboxes = new Sandboxes(this.ctx)
     this.account = new Account(this.ctx)

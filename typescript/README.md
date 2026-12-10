@@ -19,8 +19,8 @@ const { stdout, exitCode } = await box.exec('uname -a && node --version')
 console.log(exitCode, stdout)
 ```
 
-Node 20+ (`fetch`, `WebSocket` on Node 22+; on Node 20 pass `WebSocket` from the `ws`
-package for PTYs). API keys are for servers and CLIs: the control plane refuses a key
+Node 20+ (`fetch`, and `WebSocket` on Node 22+; on Node 20 with `directConnect` off pass
+`WebSocket` from the `ws` package for PTYs). On Node it depends on `undici`, loaded only there. API keys are for servers and CLIs: the control plane refuses a key
 sent from a browser page.
 
 ## Client
@@ -33,10 +33,23 @@ new Zipbox({
   retryBaseDelayMs, // first retry delay (default 500); doubles up to retryMaxDelayMs (30000)
   pollIntervalMs, // first readiness check in create (default 1000); grows 1.25× per check to pollMaxIntervalMs (10000), with jitter
   ptyBaseDelayMs, // first PTY reconnect delay (default 500); doubles up to ptyMaxDelayMs (30000)
-  fetch, // custom fetch
-  WebSocket // WebSocket constructor for PTYs
+  directConnect, // dial a box at its host address, not by name (default true)
+  fetch, // custom fetch (turns directConnect off)
+  WebSocket // WebSocket constructor for PTYs (turns directConnect off)
 })
 ```
+
+`directConnect` connects to a box at the host address the API names (`directIpv4`), with
+the TLS server name, the certificate check and `Host` still the box's host, so a new or
+resumed box answers as soon as its host serves it, without waiting for its DNS record
+([zipbox.ai/docs/http-api#connecting-without-dns](https://zipbox.ai/docs/http-api#connecting-without-dns)). It applies on Node only, with neither `fetch` nor `WebSocket` passed and no
+`HTTPS_PROXY`/`ALL_PROXY` set; elsewhere boxes are reached by name. Set it `false` on a
+network that cannot reach IPv4 addresses.
+
+Bundling for Node (Lambda, tsup, ncc, webpack): a bundler does not follow the SDK's `undici`
+import. Mark `undici` external and ship it in `node_modules` to keep direct dial; where it
+cannot be loaded the SDK reaches boxes by name, as with `directConnect: false`. Passing
+`WebSocket` (as Node 20 needs with `directConnect` off) turns direct dial off for HTTP too.
 
 Every method takes an optional `{ signal }` (`AbortSignal`). No method sets a deadline
 of its own.

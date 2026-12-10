@@ -57,9 +57,18 @@ class Zipbox:
         poll_max_interval_s: float = 10.0,
         pty_base_delay_s: float = 0.5,
         pty_max_delay_s: float = 30.0,
+        direct_connect: bool = True,
     ) -> None:
         """Create a client. ``api_key`` defaults to ``$ZIPBOX_API_KEY`` and ``base_url``
-        to ``$ZIPBOX_API_URL`` or https://api.tribes.xyz. No call has a default timeout."""
+        to ``$ZIPBOX_API_URL`` or https://api.tribes.xyz. No call has a default timeout.
+
+        ``direct_connect`` (default True) connects to a box at the host address the API
+        names (``direct_ipv4``) instead of resolving its name, with TLS server name,
+        certificate check and Host still the box's host, so the API answers ready as
+        soon as the host serves the box, without waiting for its public DNS record. It
+        is off with an ``http_client`` you pass and behind a proxy (``HTTPS_PROXY`` or
+        ``ALL_PROXY``, or a macOS or Windows system proxy); boxes are then reached by
+        name. Set it False on a network that cannot reach IPv4 addresses."""
         self._core = Core(
             resolve_config(
                 api_key,
@@ -71,6 +80,8 @@ class Zipbox:
                 poll_max_interval_s=poll_max_interval_s,
                 pty_base_delay_s=pty_base_delay_s,
                 pty_max_delay_s=pty_max_delay_s,
+                # The SDK owns the dial only on its own client (rule 14).
+                direct_connect=direct_connect and http_client is None,
             )
         )
         self._transport = HttpxSyncTransport(http_client)

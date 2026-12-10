@@ -106,6 +106,13 @@ sent (connect, DNS, TLS handshake) waits one backoff rung, re-reads the box with
 `Create` uses and retries on the `BaseURL` it returned, with no attempt ceiling (`ctx` bounds
 it). A box that is paused, failed or deleted meanwhile ends the call with the wait's error.
 
+`WithDirectConnect` (default `true`) connects to a box at the host address the API names
+(`DirectIPv4`), with the TLS server name, the certificate check and `Host` still the box's
+host, so a new or resumed box answers as soon as its host serves it, without waiting for its
+DNS record ([zipbox.ai/docs/http-api#connecting-without-dns](https://zipbox.ai/docs/http-api#connecting-without-dns)). It applies while the client's transport is nil or an `*http.Transport` (it
+dials on a copy) and no proxy applies; otherwise boxes are reached by name. Pass
+`WithDirectConnect(false)` on a network that cannot reach IPv4 addresses.
+
 Every failure is a `*zipbox.Error` (`errors.As`) carrying `Code`, `Status`,
 `Message`, `RequestID`, `Retryable`, `RetryAfter` and `DocsURL`. A command that exits
 non-zero is a result (`ExecResult.ExitCode`), never an error. No call has a default

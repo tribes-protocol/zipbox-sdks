@@ -31,6 +31,9 @@ class HttpRequest:
     # A whole-request deadline. Only the private-box reachability probe sets one;
     # every other request runs with no deadline.
     timeout_s: float | None = None
+    # The TLS server name, when ``url`` names the box's address instead of its host
+    # (sdks/conformance/README.md rule 14). The certificate is checked against it.
+    server_name: str | None = None
 
 
 @dataclass

@@ -104,6 +104,8 @@ Every tool has a title, a one-line description, read-only or destructive hints, 
 
 **MCP cannot reach a [private box](https://zipbox.ai/docs/tailscale.md).** A private box answers only to devices on your tailnet. The hosted MCP server runs in Zipbox's cloud and can never join your tailnet, and `zipbox mcp start` only bridges to it, so it fails the same way. On a private box, every tool that talks to the box itself (`execute_command`, `run_code`, the background and output tools, the file tools, `git_clone`, `preview_link`, `get_logs`, `desktop_screenshot`) returns `box_private_unreachable`: "build is private: it can only be reached from devices on your tailnet. Zipbox MCP can't reach it." Lifecycle tools and the Tailscale tools go through the control plane and keep working, so a model can still pause, resume, check and make a private box public again.
 
+**MCP reaches boxes by name.** The hosted server runs in a Cloudflare Worker, which cannot connect to a box's host address with the box's own TLS name, so it does not send `Zipbox-Connect: direct` ([Connecting without DNS](https://zipbox.ai/docs/http-api.md#connecting-without-dns)): a box it creates or resumes reads ready once its DNS record names its host, which after a resume onto another host can take longer than from an SDK.
+
 **No tool takes an auth key.** A key passed to a tool would sit in plain text in the model's transcript and on the MCP server. `tailscale_connect_link` returns the box's **Settings → Tailscale** link instead; paste the key there, where it is sealed in your browser. `fork_sandbox` takes no key either. From code, use an SDK's `tailscale.connect`, which seals on your machine.
 
 ## Resources and prompts

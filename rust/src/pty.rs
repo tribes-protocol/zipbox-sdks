@@ -506,7 +506,7 @@ async fn connect(
     request
         .headers_mut()
         .insert("sec-websocket-protocol", protocol);
-    match tokio_tungstenite::connect_async(request).await {
+    match crate::direct::open_socket(request, access.address, None).await {
         Ok((socket, _)) => Ok(socket),
         Err(tokio_tungstenite::tungstenite::Error::Http(response)) => {
             let status = response.status().as_u16();

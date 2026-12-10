@@ -47,7 +47,9 @@ async fn main() -> Result<(), zipbox::Error> {
 
 ## Client
 
-`Zipbox::new(api_key)` or `Zipbox::from_env()` (reads `ZIPBOX_API_KEY` and, optionally, `ZIPBOX_API_URL`; default control plane `https://api.tribes.xyz`). `Zipbox::builder()` sets `api_key`, `base_url`, `max_retries` (default 3), `retry_base_delay` / `retry_max_delay` (500 ms / 30 s), `poll_interval` / `poll_max_interval` (the readiness checks in `create`; 1 s growing by 1.25× to 10 s, with jitter), `pty_base_delay` / `pty_max_delay` (PTY reconnects; 500 ms / 30 s) and `http_client`, then `.build()?`. No request has a timeout unless you wrap it in one.
+`Zipbox::new(api_key)` or `Zipbox::from_env()` (reads `ZIPBOX_API_KEY` and, optionally, `ZIPBOX_API_URL`; default control plane `https://api.tribes.xyz`). `Zipbox::builder()` sets `api_key`, `base_url`, `max_retries` (default 3), `retry_base_delay` / `retry_max_delay` (500 ms / 30 s), `poll_interval` / `poll_max_interval` (the readiness checks in `create`; 1 s growing by 1.25× to 10 s, with jitter), `pty_base_delay` / `pty_max_delay` (PTY reconnects; 500 ms / 30 s), `direct_connect` (default `true`) and `http_client`, then `.build()?`. No request has a timeout unless you wrap it in one.
+
+`direct_connect(true)` connects to a box at the host address the API names (`direct_ipv4`) instead of resolving its name, with the TLS server name, the certificate check and `Host` still the box's host, so a new or resumed box answers as soon as its host serves it, without waiting for its DNS record ([Connecting without DNS](https://zipbox.ai/docs/http-api.md#connecting-without-dns)). It applies to the client's own HTTP client (not one passed to `http_client`) while no `HTTPS_PROXY`/`ALL_PROXY` is set; otherwise boxes are reached by name, as with `false`. Pass `direct_connect(false)` on a network that cannot reach IPv4 addresses.
 
 ## Boxes
 

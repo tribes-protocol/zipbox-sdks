@@ -203,6 +203,11 @@ pub struct SandboxDetail {
     /// The per-key, per-box token the box accepts. Managed by the client.
     #[serde(default, skip_serializing)]
     pub box_token: Option<String>,
+    /// The box's host address, for a client that dials it itself
+    /// ([`crate::ZipboxBuilder::direct_connect`]): connect there with TLS server name and
+    /// `Host` set to `base_url`'s host. `None` otherwise.
+    #[serde(default)]
+    pub direct_ipv4: Option<String>,
 }
 
 impl std::fmt::Debug for SandboxDetail {

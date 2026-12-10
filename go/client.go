@@ -31,7 +31,7 @@ import (
 )
 
 // Version is the SDK version, sent in the User-Agent header.
-const Version = "0.3.0"
+const Version = "0.4.0"
 
 // DefaultBaseURL is the Zipbox control plane.
 const DefaultBaseURL = "https://api.tribes.xyz"
@@ -58,12 +58,19 @@ type Client struct {
 
 	privateProbeTimeout time.Duration
 
+	// directConnect is the WithDirectConnect option; direct is whether it applies:
+	// this client dials box addresses itself and says so to the control plane.
+	directConnect bool
+	direct        bool
+
 	mu    sync.Mutex
 	creds map[string]*boxCreds
 	// lastOrigins is the last target each box answered on, kept across forget: a
 	// paused box's detail names none, and its resume pre-connects to the one it had.
 	lastOrigins map[string]*boxCreds
-	rnd         *rand.Rand
+	// addresses maps a box host to the address a detail named for it (directIpv4).
+	addresses map[string]string
+	rnd       *rand.Rand
 }
 
 // Option configures a Client.
@@ -103,6 +110,18 @@ func WithPtyBackoff(base, max time.Duration) Option {
 	return func(c *Client) { c.ptyBase, c.ptyMax = base, max }
 }
 
+// WithDirectConnect sets whether the client connects to a box at the host address
+// the API names (directIpv4) instead of resolving its name, with TLS server name,
+// certificate check and Host still the box's host. The API then answers ready as
+// soon as the host serves the box, without waiting for its public DNS record.
+// Default true. It applies only while the client's transport is nil or an
+// *http.Transport without its own TLS dial, and no proxy applies (HTTPS_PROXY or
+// ALL_PROXY, or the transport's Proxy); otherwise boxes are reached by name, as with
+// false. Set false on a network that cannot reach IPv4 addresses.
+func WithDirectConnect(enabled bool) Option {
+	return func(c *Client) { c.directConnect = enabled }
+}
+
 // New returns a client. An empty apiKey reads ZIPBOX_API_KEY.
 func New(apiKey string, opts ...Option) *Client {
 	if apiKey == "" {
@@ -125,12 +144,19 @@ func New(apiKey string, opts ...Option) *Client {
 		ptyMax:      30 * time.Second,
 		creds:       map[string]*boxCreds{},
 		lastOrigins: map[string]*boxCreds{},
+		addresses:   map[string]string{},
 		rnd:         rand.New(rand.NewSource(time.Now().UnixNano())),
 
 		privateProbeTimeout: defaultPrivateProbeTimeout,
+		directConnect:       true,
 	}
 	for _, opt := range opts {
 		opt(c)
+	}
+	if c.directConnect {
+		if direct := c.directHTTPClient(c.httpClient); direct != nil {
+			c.httpClient, c.direct = direct, true
+		}
 	}
 	c.Sandboxes = &SandboxesService{client: c}
 	c.Account = &AccountService{client: c}
@@ -326,6 +352,9 @@ func (c *Client) apiUnwrap(ctx context.Context, method, path string, in any, out
 	req := &request{method: method, url: c.baseURL + path, retry: retry, unwrap: unwrap, headers: map[string]string{
 		"Authorization": "Bearer " + c.apiKey,
 	}}
+	if c.direct {
+		req.headers[directConnectHeader] = "direct"
+	}
 	for k, v := range headers {
 		req.headers[k] = v
 	}

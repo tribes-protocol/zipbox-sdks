@@ -334,6 +334,7 @@ async fn run_fixture(path: PathBuf) -> Result<(), String> {
     let raw = raw
         .replace("{{BASE}}", &server.base)
         .replace("{{HOST}}", &server.host)
+        .replace("{{PORT}}", server.base.rsplit(':').next().unwrap())
         .replace("{{DEAD}}", &dead_origin());
     let fixture: Value = serde_json::from_str(&raw).unwrap();
     server.state.lock().unwrap().exchanges = fixture["exchanges"].as_array().unwrap().clone();
@@ -429,6 +430,7 @@ async fn preview_pending_survives_the30second_exec_window() {
         .unwrap()
         .replace("{{BASE}}", &server.base)
         .replace("{{HOST}}", &server.host)
+        .replace("{{PORT}}", server.base.rsplit(':').next().unwrap())
         .replace("{{DEAD}}", &dead_origin());
     let mut fixture: Value = serde_json::from_str(&raw).unwrap();
     let body = fixture["exchanges"][1]["response"]["bodyText"]

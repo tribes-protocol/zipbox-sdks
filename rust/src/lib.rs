@@ -31,6 +31,7 @@ mod backoff;
 mod claimstream;
 mod client;
 mod commands;
+mod direct;
 mod envelope;
 mod error;
 mod files;

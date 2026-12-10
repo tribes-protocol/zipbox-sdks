@@ -1,0 +1,73 @@
+{
+  "name": "box_direct_dial",
+  "description": "Rule 14. A client that owns its transport sends `Zipbox-Connect: direct` to the control plane, and a detail that carries `directIpv4` is dialled at that address: the box's name is never resolved. `box--direct.invalid` is a name no resolver answers, so only a client that connects to 127.0.0.1 on the origin's port reaches the mock, and the request still carries the origin's host in `Host`.",
+  "call": {
+    "op": "sandbox.exec",
+    "args": {
+      "id": "sbx_1",
+      "cmd": "true"
+    }
+  },
+  "exchanges": [
+    {
+      "request": {
+        "method": "GET",
+        "path": "/sandbox/sbx_1",
+        "headers": {
+          "authorization": "Bearer zb_TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT",
+          "zipbox-connect": "direct"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "id": "sbx_1",
+          "name": "demo",
+          "domain": "zbox.sh",
+          "ipv6": "2a01::1",
+          "status": "running",
+          "tier": "s",
+          "pendingTier": null,
+          "isArchived": false,
+          "createdAt": "2026-12-10T00:00:00.000Z",
+          "updatedAt": "2026-12-10T00:00:00.000Z",
+          "ready": true,
+          "httpsReady": true,
+          "baseUrl": "http://box--direct.invalid:{{PORT}}",
+          "boxToken": "bt_direct",
+          "phase": "running",
+          "readiness": "ready",
+          "directIpv4": "127.0.0.1"
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "path": "/exec",
+        "headers": {
+          "authorization": "Bearer bt_direct",
+          "host": "box--direct.invalid:{{PORT}}"
+        },
+        "body": {
+          "cmd": "true"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "text/event-stream"
+        },
+        "bodyText": "id: 0-0\nevent: start\ndata: {\"id\":\"cmd_1\"}\n\nid: 0-0\nevent: exit\ndata: {\"state\":\"exited\",\"exitCode\":0,\"signal\":null,\"timedOut\":false}\n\n"
+      }
+    }
+  ],
+  "expect": {
+    "result": {
+      "id": "cmd_1",
+      "exitCode": 0,
+      "stdout": "",
+      "stderr": ""
+    }
+  }
+}

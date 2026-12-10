@@ -634,6 +634,7 @@ impl Sandboxes {
                 https_ready: false,
                 base_url: None,
                 box_token: None,
+                direct_ipv4: None,
             };
             return Ok(Sandbox::new(self.client.clone(), child_id, Some(detail)));
         }

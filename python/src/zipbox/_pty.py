@@ -13,6 +13,7 @@ import asyncio
 import contextlib
 import json
 import queue
+import socket
 import threading
 import uuid
 from collections.abc import AsyncIterator, Callable, Generator, Iterator
@@ -46,6 +47,9 @@ class WsConnect:
 
     url: str
     subprotocols: tuple[str, ...]
+    # Connect to this address instead of resolving the URL's host, which stays the TLS
+    # server name and ``Host`` (rule 14). None: resolve the host.
+    address: str | None = None
 
 
 @dataclass(frozen=True)
@@ -164,7 +168,11 @@ def pty_loop(core: Core, sandbox_id: str, state: PtyState) -> Generator[Any, Any
             yield Sleep(backoff.next())
             continue
         try:
-            yield WsConnect(socket_url(target.base_url, state, resume), (SUBPROTOCOL, target.token))
+            yield WsConnect(
+                socket_url(target.base_url, state, resume),
+                (SUBPROTOCOL, target.token),
+                target.address,
+            )
         except WsRefused as refused:
             if refused.status == 401:
                 core.forget(sandbox_id)
@@ -241,6 +249,18 @@ def _sync_ws_connect(effect: WsConnect) -> Any:
     from websockets.sync.client import connect
 
     try:
+        # At the box's address, the TCP connection is made here; websockets keeps the
+        # URL's host for the TLS server name and Host.
+        direct: dict[str, Any] = {}
+        if effect.address is not None:
+            parsed = urlparse(effect.url)
+            port = parsed.port or (443 if parsed.scheme == "wss" else 80)
+            sock = socket.create_connection((effect.address, port), timeout=30)
+            # The 30 s bounds the connect only: a terminal's socket has no read deadline.
+            sock.settimeout(None)
+            direct["sock"] = sock
+            if parsed.scheme == "wss":
+                direct["server_hostname"] = parsed.hostname
         # Entering the connection is how websockets >= 17.1 marks a directly held
         # connection as intended (no deprecation warning); on 13 to 17.0 it returns self.
         return connect(
@@ -249,6 +269,7 @@ def _sync_ws_connect(effect: WsConnect) -> Any:
             max_size=None,
             open_timeout=30,
             close_timeout=2,
+            **direct,
         ).__enter__()
     except InvalidStatus as error:
         raise WsRefused(error.response.status_code) from error
@@ -459,12 +480,16 @@ async def _async_ws_connect(effect: WsConnect) -> Any:
     from websockets.exceptions import InvalidStatus
 
     try:
+        # At the box's address: ``host`` only moves the TCP connection; websockets keeps
+        # the URL's host for the TLS server name and Host.
+        direct: dict[str, Any] = {} if effect.address is None else {"host": effect.address}
         return await connect(
             effect.url,
             subprotocols=[*effect.subprotocols],  # type: ignore[list-item]
             max_size=None,
             open_timeout=30,
             close_timeout=2,
+            **direct,
         )
     except InvalidStatus as error:
         raise WsRefused(error.response.status_code) from error

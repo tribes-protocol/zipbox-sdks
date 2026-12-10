@@ -70,8 +70,12 @@ zb = Zipbox(
     # PTY reconnects: first delay and cap (no attempt limit)
     pty_base_delay_s=0.5,
     pty_max_delay_s=30.0,
+    # dial a box at its host address, not by name (off behind a proxy)
+    direct_connect=True,
 )
 ```
+
+`direct_connect` (default `True`) connects to a box at the host address the API names (`direct_ipv4`) instead of resolving its name, with the TLS server name, the certificate check and `Host` still the box's host, so a new or resumed box answers as soon as its host serves it, without waiting for its DNS record ([Connecting without DNS](https://zipbox.ai/docs/http-api.md#connecting-without-dns)). It is off with an `http_client` you pass and behind a proxy (`HTTPS_PROXY` or `ALL_PROXY`, or a macOS or Windows system proxy); the SDK then reaches boxes by name, as with `False`. Set it `False` on a network that cannot reach IPv4 addresses.
 
 No request has a timeout. To bound one, pass your own `http_client=httpx.Client(timeout=…)` (`httpx.AsyncClient` for `AsyncZipbox`), or `timeout_ms=` on a command. Both clients are context managers (`with Zipbox() as zb:`) and have `close()`.
 

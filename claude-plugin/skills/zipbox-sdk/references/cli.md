@@ -153,6 +153,10 @@ Any slug from [/llms.txt](https://zipbox.ai/llms.txt) works. Agents in a termina
 
 Every command takes `--json` and prints one JSON document with stable field names: the same shapes as the [REST API](https://zipbox.ai/docs/http-api.md) - box rows from `sandbox`, command results `{id, exitCode, stdout, stderr, timedOut}` from `exec` and `run` (collected, then printed once the command exits; `exec --background` prints the command record), file entries `{name, kind, sizeBytes, modifiedAtMs}` from `files ls`. Errors print `{error: {code, status, message, requestId, retryable, retryAfterMs, docsUrl}}` on stderr (`retryAfterMs` only when Zipbox said how long to wait) and exit non-zero.
 
+## Connecting to a box
+
+The CLI connects to a box at the host address the API names, with the box's own name for TLS and `Host`, so a new or resumed box answers as soon as its host serves it, without waiting for its DNS record ([Connecting without DNS](https://zipbox.ai/docs/http-api.md#connecting-without-dns)). Behind an HTTP proxy (`HTTPS_PROXY` or `ALL_PROXY` set) it connects by name instead.
+
 ## Errors and exit status
 
 Without `--json`, an error prints its message and code, the request id to quote to support, whether a retry may succeed (and after how long, when Zipbox said), and its docs link, on stderr.

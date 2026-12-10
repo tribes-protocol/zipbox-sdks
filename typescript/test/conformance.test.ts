@@ -53,6 +53,7 @@ function loadFixture(file: string, base: string, dead: string): Fixture {
   const raw = readFileSync(join(FIXTURE_DIR, file), 'utf8')
     .replaceAll('{{BASE}}', base)
     .replaceAll('{{HOST}}', new URL(base).hostname)
+    .replaceAll('{{PORT}}', new URL(base).port)
     .replaceAll('{{DEAD}}', dead)
   const parsed: unknown = JSON.parse(raw)
   if (!isFixture(parsed)) throw new Error(`bad fixture ${file}`)

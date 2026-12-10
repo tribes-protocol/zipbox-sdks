@@ -126,21 +126,22 @@ zipbox exec quickstart -- python3 --version
 
 #### curl
 
-```sh
-AUTH="Authorization: Bearer $ZIPBOX_API_KEY"
+```bash
+# the key, and "direct": ready as soon as the box serves, with its address
+H=(-H "Authorization: Bearer $ZIPBOX_API_KEY" -H "Zipbox-Connect: direct")
 # claim a box
-ID=$(curl -s -X POST https://api.tribes.xyz/sandbox/identity/claim \
-  -H "$AUTH" -H "Idempotency-Key: $(uuidgen)" \
-  --json '{"name":"quickstart"}' | jq -r .sandboxId)
+ID=$(curl -s -X POST https://api.tribes.xyz/sandbox/identity/claim "${H[@]}" \
+  -H "Idempotency-Key: $(uuidgen)" --json '{"name":"quickstart"}' \
+  | jq -r .sandboxId)
 # repeat these two until "ready" is true
-BOX=$(curl -s https://api.tribes.xyz/sandbox/$ID -H "$AUTH")
-echo "$BOX" | jq .ready
+BOX=$(curl -s https://api.tribes.xyz/sandbox/$ID "${H[@]}")
+jq .ready <<<"$BOX"
 # then take baseUrl and boxToken
-BASE=$(echo "$BOX" | jq -r .baseUrl)
-TOKEN=$(echo "$BOX" | jq -r .boxToken)
-# run a command
-curl -N -X POST "$BASE/exec" -H "Authorization: Bearer $TOKEN" \
-  -H 'Accept: text/event-stream' -d '{"cmd":"python3 --version"}'
+BASE=$(jq -r .baseUrl <<<"$BOX") TOKEN=$(jq -r .boxToken <<<"$BOX")
+# run a command at the host's address (directIpv4), by the box's name
+curl -N "$BASE/exec" -H 'Accept: text/event-stream' \
+  --resolve "${BASE#https://}:443:$(jq -r .directIpv4 <<<"$BOX")" \
+  -H "Authorization: Bearer $TOKEN" -d '{"cmd":"python3 --version"}'
 ```
 
 The exit code is a result, not an error: a command that exits `1` returns `exitCode: 1` and raises nothing.

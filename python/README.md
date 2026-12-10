@@ -173,10 +173,16 @@ machine names, and a deleted box keeps its name: reuse a fixed pool of names wit
 
 `Zipbox(api_key=None, base_url=None, max_retries=3, http_client=None,
 retry_base_delay_s=0.5, retry_max_delay_s=30.0, poll_interval_s=1.0,
-poll_max_interval_s=10.0, pty_base_delay_s=0.5, pty_max_delay_s=30.0)`. The key and URL
+poll_max_interval_s=10.0, pty_base_delay_s=0.5, pty_max_delay_s=30.0, direct_connect=True)`. The key and URL
 default to `ZIPBOX_API_KEY` and `ZIPBOX_API_URL` (else `https://api.tribes.xyz`). A wait's
 retries after a failed read, and its checks against an API older than `/wait`, start at
 `poll_interval_s` and grow 1.25× per check to `poll_max_interval_s`, with jitter.
+
+`direct_connect` connects to a box at the host address the API names (`direct_ipv4`), with
+the TLS server name, the certificate check and `Host` still the box's host, so a new or
+resumed box answers as soon as its host serves it, without waiting for its DNS record
+([zipbox.ai/docs/http-api#connecting-without-dns](https://zipbox.ai/docs/http-api#connecting-without-dns)). It is off with an `http_client` you pass and behind a proxy (`HTTPS_PROXY` or
+`ALL_PROXY`, or a macOS or Windows system proxy); boxes are then reached by name. Set it `False` on a network that cannot reach IPv4 addresses.
 
 Docs: [zipbox.ai/docs/sdk-python](https://zipbox.ai/docs/sdk-python) · Agent index:
 [zipbox.ai/llms.txt](https://zipbox.ai/llms.txt) · Apache-2.0.

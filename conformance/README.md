@@ -60,6 +60,7 @@ values a client generates fresh on every call, such as a sealed envelope.
 | ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `{{BASE}}`  | The mock server's origin, e.g. `http://127.0.0.1:43123`. Control plane and box are the same server: box routes (`/exec`, `/files`, …) and control-plane routes (`/sandbox`, `/account`, `/billing`) never collide.                      |
 | `{{HOST}}`  | The hostname of `{{BASE}}` (no port).                                                                                                                                                                                                   |
+| `{{PORT}}`  | The port of `{{BASE}}`.                                                                                                                                                                                                                 |
 | `{{ANY}}`   | Header matching only: any non-empty value.                                                                                                                                                                                              |
 | `{{SAME}}`  | Header matching only: the same non-empty value this header carried on the fixture's previous request (a retry that must reuse its `Idempotency-Key`).                                                                                   |
 | `{{DEAD}}`  | An origin no box answers on, e.g. `http://127.0.0.1:43124`: a port the runner bound and closed before the fixture runs, so every dial is refused and the request never leaves the client. Stands in for a box `baseUrl` that has moved. |
@@ -232,6 +233,30 @@ raise their own codes and are not retried. `sandbox.*` and `tailscale.*` ops run
     `sandboxes_create_streamed_error` cover the reading (their placed origin is `{{DEAD}}`,
     so a connection to it would never reach the mock); each SDK unit-tests that nothing
     reaches the placed origin (`claimstream` / `claim_stream` in its test suite).
+
+14. **Direct dial.** Every client has a `directConnect` option, on by default. With it on, the
+    SDK sends `Zipbox-Connect: direct` on every control-plane request when it owns the transport
+    (Go: a nil or `*http.Transport` transport; Rust: no `.http_client()`; Python: no
+    `http_client`; TypeScript: neither `fetch` nor `WebSocket` passed), no proxy applies
+    (`HTTPS_PROXY` or `ALL_PROXY` set, either case; Python reads `urllib.request.getproxies()`,
+    which adds the macOS and Windows system proxy its HTTP client follows) and the runtime can
+    dial an address (TypeScript: Node only, and only once `undici` has loaded, which it cannot
+    in a bundle that left it out; Bun, Deno and Workers send nothing). Otherwise it sends
+    nothing and behaves exactly as without the option: a client that cannot dial an address
+    must never ask for one, because the API then answers `ready` before the name resolves. The API then answers `ready` as soon as
+    the host serves the box, without waiting for the public DNS record, and adds `directIpv4`.
+    A detail that carries `directIpv4` caches it with the box's origin and token (same cache,
+    same invalidation), and every box request, probe, pre-connect and PTY to that origin
+    connects to that address on the origin's port, with the TLS server name, the certificate
+    check and `Host` still the origin's host. A detail without it (an older API, a private box)
+    resolves the name as before. The unsent ladder, the re-read and the retry are unchanged; a
+    re-read refreshes the address. Fixture `box_direct_dial` dials `box--direct.invalid`, a name
+    no resolver answers, through its `directIpv4`; `box_direct_absent_resolves_name` reaches a
+    box by name when the detail has no address. Each SDK unit-tests the handshake against a
+    throwaway CA (the server name is the box's host, the chain is verified against it, and a
+    certificate for another name fails) for HTTP and the PTY, and that no header is sent with
+    the option off, a proxy set or an injected client (TypeScript also: `undici` that cannot
+    be loaded sends no header and reaches the box by name).
 
 ## Box envelope vector
 

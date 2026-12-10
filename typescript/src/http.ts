@@ -1,8 +1,9 @@
 import { backoffDelay, sleep } from './backoff.js'
+import type { DirectDialer, DirectRequest } from './direct.js'
 import { errorFromResponse, ZipboxError } from './errors.js'
 import type { FetchLike } from './types.js'
 
-const SDK_VERSION = '0.3.0'
+const SDK_VERSION = '0.4.0'
 const USER_AGENT = `zipbox-sdk-typescript/${SDK_VERSION}`
 
 export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'DELETE'
@@ -13,6 +14,11 @@ export type HttpBody = { json: unknown } | { raw: string | Uint8Array }
 export interface HttpRequest {
   method: HttpMethod
   url: string
+  /**
+   * Connect to this address instead of resolving the URL's host, which stays the TLS
+   * server name and `Host` (rule 14). Only a box request whose detail named one sets it.
+   */
+  address?: string
   headers?: Record<string, string>
   body?: HttpBody
   /**
@@ -36,6 +42,8 @@ export interface HttpRequest {
 
 export interface HttpClientOptions {
   fetch: FetchLike
+  /** Dials box addresses (rule 14); null when this client resolves every name. */
+  direct: DirectDialer | null
   maxRetries: number
   retryBaseDelayMs: number
   retryMaxDelayMs: number
@@ -170,7 +178,7 @@ export class HttpClient {
     for (let attempt = 0; ; attempt++) {
       let error: ZipboxError
       try {
-        const fetched = await this.options.fetch(request.url, this.init(request))
+        const fetched = await this.fetch(request)
         const response = request.unwrap === undefined ? fetched : await request.unwrap(fetched)
         if (response.ok) return response
         error = errorFromResponse({
@@ -253,33 +261,42 @@ export class HttpClient {
    * returns to the pool. Never awaited by the caller, never retried; any failure is
    * dropped (the next call connects as it always does). Aborting `signal` drops it.
    */
-  preconnect(url: string, signal: AbortSignal): void {
-    void this.options
-      .fetch(url, { method: 'GET', headers: { 'user-agent': USER_AGENT }, signal })
+  preconnect(url: string, address: string | null, signal: AbortSignal): void {
+    void this.fetch({ method: 'GET', url, ...(address === null ? {} : { address }), signal })
       .then(async (response) => {
         await response.arrayBuffer()
       })
       .catch(() => undefined)
   }
 
-  private init(request: HttpRequest): RequestInit {
+  // One fetch: through the dialer to the request's address, else by the URL's host.
+  private async fetch(request: HttpRequest): Promise<Response> {
+    const parts = this.parts(request)
+    const { direct } = this.options
+    if (request.address !== undefined && direct !== null && (await direct.ready())) {
+      return direct.fetch(request.address, request.url, parts)
+    }
+    const { body } = parts
+    return this.options.fetch(request.url, {
+      method: parts.method,
+      headers: parts.headers,
+      ...(body === undefined ? {} : { body: typeof body === 'string' ? body : new Blob([body]) }),
+      ...(parts.signal === undefined ? {} : { signal: parts.signal })
+    })
+  }
+
+  private parts(request: HttpRequest): DirectRequest {
     const headers: Record<string, string> = { 'user-agent': USER_AGENT, ...request.headers }
-    let body: BodyInit | undefined
+    let body: string | Uint8Array | undefined
     if (request.body !== undefined) {
       if ('json' in request.body) {
         headers['content-type'] = 'application/json'
         body = JSON.stringify(request.body.json)
       } else {
         headers['content-type'] = 'application/octet-stream'
-        body =
-          typeof request.body.raw === 'string' ? request.body.raw : new Blob([request.body.raw])
+        body = request.body.raw
       }
     }
-    return {
-      method: request.method,
-      headers,
-      ...(body === undefined ? {} : { body }),
-      ...(request.signal === undefined ? {} : { signal: request.signal })
-    }
+    return { method: request.method, headers, body, signal: request.signal }
   }
 }

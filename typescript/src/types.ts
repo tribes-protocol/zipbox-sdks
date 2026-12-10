@@ -193,6 +193,12 @@ export interface SandboxDetail extends SandboxInfo {
   baseUrl?: string | null
   /** Per-key, per-box bearer token the box accepts. Held inside the client; never on a returned row. */
   boxToken?: string | null
+  /**
+   * The box's host address, for a client that dials it itself (`directConnect`): the SDK
+   * connects there with TLS server name and `Host` set to `baseUrl`'s host. Null or absent
+   * otherwise.
+   */
+  directIpv4?: string | null
 }
 
 /**
@@ -534,7 +540,25 @@ export interface ZipboxOptions {
   ptyBaseDelayMs?: number
   /** Cap on the PTY reconnect delay. Default 30 s. */
   ptyMaxDelayMs?: number
+  /**
+   * Your own `fetch`. The SDK then does not own the HTTP transport, so it never dials a
+   * box's address itself (`directConnect` is off).
+   */
   fetch?: FetchLike
-  /** WebSocket constructor for PTYs (needed on Node 20; Node 22+ has one built in). */
+  /**
+   * WebSocket constructor for PTYs (needed on Node 20 with `directConnect` off; Node 22+
+   * has one built in). Passing one turns `directConnect` off.
+   */
   WebSocket?: WebSocketConstructor
+  /**
+   * Connect to a box at the host address the API names (`directIpv4`) instead of
+   * resolving its name, with TLS server name, certificate check and `Host` still the
+   * box's host. The API then answers ready as soon as the host serves the box, without
+   * waiting for its public DNS record. Default true. It applies only on Node, when you
+   * passed neither `fetch` nor `WebSocket` and no `HTTPS_PROXY`/`ALL_PROXY` is set;
+   * otherwise boxes are reached by name, as with `false`. So are they in a bundled app
+   * that left `undici` out: mark it external and ship it to keep direct dial. Set `false`
+   * on a network that cannot reach IPv4 addresses.
+   */
+  directConnect?: boolean
 }

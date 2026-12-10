@@ -16,6 +16,7 @@ function fetchFailed(code: string): TypeError {
 function client(fetch: FetchLike, maxRetries = 0): HttpClient {
   return new HttpClient({
     fetch,
+    direct: null,
     maxRetries,
     retryBaseDelayMs: 1,
     retryMaxDelayMs: 30_000,
@@ -190,7 +191,7 @@ describe('BoxTransport 401', () => {
           : new Response('{"error":"unauthorized"}', { status: 401 })
       )
     const http = client(fetch)
-    const api = new ControlPlane(http, 'https://api.test', 'zb_key')
+    const api = new ControlPlane(http, 'https://api.test', 'zb_key', null)
     const boxes = new BoxTransport(api, http, () => Promise.reject(new Error('never waits')))
 
     const error: unknown = await boxes

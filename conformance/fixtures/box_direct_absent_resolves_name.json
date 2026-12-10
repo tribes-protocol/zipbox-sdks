@@ -1,0 +1,72 @@
+{
+  "name": "box_direct_absent_resolves_name",
+  "description": "Rule 14. A detail without `directIpv4` (an older API, a private box) is reached by its name as before, even from a client that sent `Zipbox-Connect: direct`: `localhost` is resolved and the request carries it in `Host`.",
+  "call": {
+    "op": "sandbox.exec",
+    "args": {
+      "id": "sbx_1",
+      "cmd": "true"
+    }
+  },
+  "exchanges": [
+    {
+      "request": {
+        "method": "GET",
+        "path": "/sandbox/sbx_1",
+        "headers": {
+          "authorization": "Bearer zb_TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT",
+          "zipbox-connect": "direct"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "id": "sbx_1",
+          "name": "demo",
+          "domain": "zbox.sh",
+          "ipv6": "2a01::1",
+          "status": "running",
+          "tier": "s",
+          "pendingTier": null,
+          "isArchived": false,
+          "createdAt": "2026-12-10T00:00:00.000Z",
+          "updatedAt": "2026-12-10T00:00:00.000Z",
+          "ready": true,
+          "httpsReady": true,
+          "baseUrl": "http://localhost:{{PORT}}",
+          "boxToken": "bt_named",
+          "phase": "running",
+          "readiness": "ready"
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "path": "/exec",
+        "headers": {
+          "authorization": "Bearer bt_named",
+          "host": "localhost:{{PORT}}"
+        },
+        "body": {
+          "cmd": "true"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "text/event-stream"
+        },
+        "bodyText": "id: 0-0\nevent: start\ndata: {\"id\":\"cmd_1\"}\n\nid: 0-0\nevent: exit\ndata: {\"state\":\"exited\",\"exitCode\":0,\"signal\":null,\"timedOut\":false}\n\n"
+      }
+    }
+  ],
+  "expect": {
+    "result": {
+      "id": "cmd_1",
+      "exitCode": 0,
+      "stdout": "",
+      "stderr": ""
+    }
+  }
+}

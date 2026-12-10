@@ -15,7 +15,8 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any, Literal
-from urllib.parse import quote, urlparse
+from urllib.parse import quote, urlparse, urlsplit, urlunsplit
+from urllib.request import getproxies
 
 from zipbox._backoff import Backoff
 from zipbox._effects import (
@@ -52,7 +53,7 @@ from zipbox._models import (
 )
 from zipbox._sse import SseMessage, SseParser
 
-VERSION = "0.3.0"
+VERSION = "0.4.0"
 DEFAULT_API_URL = "https://api.tribes.xyz"
 WORKSPACE = "/root/workspace"
 _USER_AGENT = f"zipbox-python/{VERSION}"
@@ -67,6 +68,8 @@ _READINESS = frozenset(
 )
 # A box accepts a sealed credential while it is booting or running.
 _SEALABLE_STATUSES = frozenset({"provisioning", "running"})
+# What tells the control plane this client dials box addresses itself (rule 14).
+DIRECT_CONNECT_HEADER = "zipbox-connect"
 # How long a private box's reachability probe may take before the box counts as off
 # this device's tailnet. A probe is a one-off check, not a live surface.
 PRIVATE_PROBE_TIMEOUT_S = 5.0
@@ -124,6 +127,9 @@ class ClientConfig:
     poll_max_interval_s: float = 10.0
     pty_base_delay_s: float = 0.5
     pty_max_delay_s: float = 30.0
+    # Connect to a box at the host address the API names (rule 14). See ``Zipbox``,
+    # which turns it off for an ``http_client`` passed in.
+    direct_connect: bool = True
     rng: Any = field(default=random.random, repr=False)
 
 
@@ -287,6 +293,30 @@ def _tls_failure(error: BaseException) -> bool:
             return True
         seen = seen.__cause__ or seen.__context__
     return False
+
+
+def dials_direct(direct_connect: bool, proxies: Mapping[str, str]) -> bool:
+    """Whether this client dials box addresses itself and says ``Zipbox-Connect:
+    direct``: the option is on (the clients turn it off for an ``http_client`` passed
+    in) and no proxy applies. ``proxies`` is ``urllib.request.getproxies()``: the proxy
+    variables and, on macOS and Windows, the system proxy settings, which is what httpx
+    and websockets read too. A proxy is asked for the box by the address in the URL, so
+    the TLS handshake through it could never name the box."""
+    return direct_connect and not (proxies.get("https") or proxies.get("all"))
+
+
+def direct_request(url: str, address: str | None) -> tuple[str, dict[str, str], str | None]:
+    """``url`` as it is sent to a box: at ``address`` when its detail named one, with
+    the box's host kept in ``Host`` and, over TLS, as the server name the certificate is
+    checked against. Returns the URL, the headers to add and the server name."""
+    if address is None:
+        return url, {}, None
+    parts = urlsplit(url)
+    host = parts.hostname or ""
+    at = f"[{address}]" if ":" in address else address
+    netloc = at if parts.port is None else f"{at}:{parts.port}"
+    server_name = host if parts.scheme == "https" else None
+    return urlunsplit(parts._replace(netloc=netloc)), {"host": parts.netloc}, server_name
 
 
 def private_unreachable_message(name: str) -> str:
@@ -510,6 +540,8 @@ class BoxTarget:
     token: str = field(repr=False)
     name: str = ""
     private: bool = False
+    # The address to connect to instead of resolving base_url's host (rule 14), or None.
+    address: str | None = None
 
     @property
     def host(self) -> str:
@@ -530,6 +562,8 @@ class Core:
 
     def __init__(self, config: ClientConfig) -> None:
         self.config = config
+        # Whether this client dials box addresses itself (rule 14).
+        self.direct = dials_direct(config.direct_connect, getproxies())
         self._targets: dict[str, BoxTarget] = {}
         # Private boxes this client has reached at least once.
         self._reachable: set[str] = set()
@@ -624,6 +658,8 @@ class Core:
             "user-agent": _USER_AGENT,
             "accept": "application/json",
         }
+        if self.direct:
+            hdrs[DIRECT_CONNECT_HEADER] = "direct"
         payload = None
         if body is not None:
             payload = _encode(body)
@@ -729,8 +765,13 @@ class Core:
                 hdrs["content-type"] = "application/json"
             elif raw is not None:
                 hdrs["content-type"] = "application/octet-stream"
-            url = target.base_url + path + _query(query or {})
-            request = HttpRequest(method, url, hdrs, payload, stream=stream)
+            url, direct_headers, server_name = direct_request(
+                target.base_url + path + _query(query or {}), target.address
+            )
+            hdrs.update(direct_headers)
+            request = HttpRequest(
+                method, url, hdrs, payload, stream=stream, server_name=server_name
+            )
             try:
                 response = yield from self.send(
                     request,
@@ -794,6 +835,7 @@ class Core:
                 token,
                 name=detail.name or sandbox_id,
                 private=detail.private_mode,
+                address=detail.direct_ipv4 if self.direct else None,
             )
             if previous is None or previous.base_url != target.base_url or not target.private:
                 self._reachable.discard(sandbox_id)
@@ -1253,8 +1295,9 @@ class Core:
         last = self._last_origins.get(sandbox_id)
         if last is None or last.private:
             return None
+        url, headers, server_name = direct_request(last.base_url + PRECONNECT_PATH, last.address)
         handle = yield Preconnect(
-            HttpRequest("GET", last.base_url + PRECONNECT_PATH, {"user-agent": _USER_AGENT})
+            HttpRequest("GET", url, {"user-agent": _USER_AGENT, **headers}, server_name=server_name)
         )
         return (last.base_url, handle)
 
