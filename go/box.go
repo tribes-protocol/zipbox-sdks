@@ -104,8 +104,8 @@ func (b *Box) CancelTransition(ctx context.Context) (TransitionCancelOutcome, er
 }
 
 // Delete deletes the box, permanently and at once (see SandboxesService.Delete).
-func (b *Box) Delete(ctx context.Context) error {
-	return b.client.Sandboxes.Delete(ctx, b.ID)
+func (b *Box) Delete(ctx context.Context, opts ...DeleteOption) error {
+	return b.client.Sandboxes.Delete(ctx, b.ID, opts...)
 }
 
 // SetTier moves the box to another tier. A running box restarts into it.

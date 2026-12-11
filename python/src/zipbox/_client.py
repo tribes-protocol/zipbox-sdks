@@ -293,10 +293,17 @@ class Sandboxes:
         and error. ``not_found`` when the box was not made by a fork."""
         return self._client._run(self._client._core.get_fork(child_id))
 
-    def delete(self, sandbox_id: str) -> None:
+    def delete(self, sandbox_id: str, *, wait: bool = True) -> None:
         """Delete a box, permanently and at once: no copy is kept and every stored
-        backup of it is purged. Nothing can be recovered."""
-        self._client._run(self._client._core.delete(sandbox_id))
+        backup of it is purged. Nothing can be recovered.
+
+        Returns once the box is gone and its name is free for a new ``create``: at once
+        when the server answers that, else it waits for the box's host to tear it down
+        (no deadline). ``wait=False`` returns as soon as the delete is accepted: a box
+        on a tailnet is signed out first, which takes minutes. A box that reads running
+        or paused again (the delete did not take effect) raises ``conflict``.
+        """
+        self._client._run(self._client._core.delete(sandbox_id, wait=wait))
 
     def set_tier(self, sandbox_id: str, tier: Tier) -> None:
         """Move a box to another tier."""
@@ -480,9 +487,9 @@ class Sandbox:
         """The fork that is making (or made) this box (``not_found`` if none did)."""
         return self._client.sandboxes.get_fork(self.id)
 
-    def delete(self) -> None:
+    def delete(self, *, wait: bool = True) -> None:
         """Delete this box, permanently and at once (see ``Sandboxes.delete``)."""
-        self._client.sandboxes.delete(self.id)
+        self._client.sandboxes.delete(self.id, wait=wait)
 
     def set_tier(self, tier: Tier) -> None:
         """Move this box to another tier."""

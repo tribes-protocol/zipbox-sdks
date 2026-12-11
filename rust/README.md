@@ -26,16 +26,16 @@ async fn main() -> zipbox::Result<()> {
 
 ## What you can do
 
-| Area      | Calls                                                                                                                                                                                          |
-| --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Lifecycle | `zb.sandboxes().create / get_or_create / get_or_create_with / list / get / wait_ready / pause / resume / restart / cancel_transition / delete / set_tier / set_deadline / clear_deadline`      |
-| Fork      | `zb.sandboxes().fork(source_id, ForkOptions::new(name, policy))` → the new box; `get_fork(child_id)`; `sandbox.fork(options)`, `sandbox.fork_status()`                                         |
-| Commands  | `sandbox.exec`, `exec_with`, `exec_stream` (`Stream` of events), `exec_background` → `Command` (`get`, `events(since)`, `wait`, `stdin`, `close_stdin`, `signal`), `run_code`, `run_code_with` |
-| Files     | `sandbox.files().read / read_text / write / list / stat / mkdir / move_to / copy / delete / upload / download`                                                                                 |
-| Terminal  | `sandbox.pty().create(PtyOptions)` / `attach(session_id, PtyOptions)` → `Pty` (`Stream` of `PtyEvent`, `write`, `resize`, `takeover`, `detach`, `close`)                                       |
-| Previews  | `sandbox.preview().create(port, label)` → `https://<label>.<box host>`; `remove(label)`                                                                                                        |
-| Other     | `sandbox.logs(LogOptions { since, lines, unit })`, `ssh_info`, `screenshot`; `zb.account().balance / usage / whoami`                                                                           |
-| Tailscale | `sandbox.tailscale().status / connect(auth_key) / disconnect`; `sandbox.set_private(enabled)`; `CreateOptions { private: Some(true), .. }`                                                     |
+| Area      | Calls                                                                                                                                                                                                   |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Lifecycle | `zb.sandboxes().create / get_or_create / get_or_create_with / list / get / wait_ready / pause / resume / restart / cancel_transition / delete / delete_with / set_tier / set_deadline / clear_deadline` |
+| Fork      | `zb.sandboxes().fork(source_id, ForkOptions::new(name, policy))` → the new box; `get_fork(child_id)`; `sandbox.fork(options)`, `sandbox.fork_status()`                                                  |
+| Commands  | `sandbox.exec`, `exec_with`, `exec_stream` (`Stream` of events), `exec_background` → `Command` (`get`, `events(since)`, `wait`, `stdin`, `close_stdin`, `signal`), `run_code`, `run_code_with`          |
+| Files     | `sandbox.files().read / read_text / write / list / stat / mkdir / move_to / copy / delete / upload / download`                                                                                          |
+| Terminal  | `sandbox.pty().create(PtyOptions)` / `attach(session_id, PtyOptions)` → `Pty` (`Stream` of `PtyEvent`, `write`, `resize`, `takeover`, `detach`, `close`)                                                |
+| Previews  | `sandbox.preview().create(port, label)` → `https://<label>.<box host>`; `remove(label)`                                                                                                                 |
+| Other     | `sandbox.logs(LogOptions { since, lines, unit })`, `ssh_info`, `screenshot`; `zb.account().balance / usage / whoami`                                                                                    |
+| Tailscale | `sandbox.tailscale().status / connect(auth_key) / disconnect`; `sandbox.set_private(enabled)`; `CreateOptions { private: Some(true), .. }`                                                              |
 
 - A command that exits non-zero is a result (`ExecResult::exit_code`), never an error.
 - Every failure is a `zipbox::Error` with a stable `code` (`not_found`, `rate_limited`, …)

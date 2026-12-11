@@ -361,6 +361,21 @@ func pauseEndedError(id string, d *SandboxDetail) error {
 	return zerr
 }
 
+// deleteEndedError is the error a wait for a delete returns for a box that will not
+// be gone by itself, or nil while it may (deleting, gone, and settling, which a
+// delete passes through). A box that reads ready, paused or failed again was not
+// deleted. An answered verdict, never retryable.
+func deleteEndedError(id string, d *SandboxDetail) error {
+	switch readiness := d.readiness(); readiness {
+	case ReadinessDeleting, ReadinessGone, ReadinessSettling:
+		return nil
+	default:
+		zerr := newError(CodeConflict, "box "+id+" is "+string(readiness)+": its delete was cancelled or did not take effect")
+		zerr.Retryable = false
+		return zerr
+	}
+}
+
 // boxNotReadyError is the error a box call returns on a detail it cannot call: a
 // private box that has not joined a tailnet answers only once the owner's auth key
 // joins it (CodeTailnetNotConnected); anything else is CodeBoxNotRunning,
@@ -405,6 +420,7 @@ type waitTarget string
 const (
 	untilReady  waitTarget = "ready"
 	untilPaused waitTarget = "paused"
+	untilGone   waitTarget = "gone"
 )
 
 // settle is one read inside a wait: the detail once the wait is over, nil while the
@@ -822,11 +838,83 @@ func (s *SandboxesService) CancelTransition(ctx context.Context, id string) (Tra
 	}
 }
 
+// waitGone waits until a deleted box is gone, on GET /sandbox/{id}/wait?until=gone:
+// the server holds the request until the box's host has torn it down. A held answer
+// that is still deleting is asked again at once; a 404 (its record no longer exists)
+// is gone. A read that fails with a retryable error, or a box that reads settling,
+// goes on the poll ladder, never sooner than its RetryAfter. A box the delete did
+// not take is CodeConflict. The wait has no deadline of its own; ctx bounds it.
+func (s *SandboxesService) waitGone(ctx context.Context, id string) error {
+	for attempt := 0; ; {
+		var retryAfter time.Duration
+		detail, err := s.readWait(ctx, id, untilGone)
+		if err != nil {
+			zerr, ok := asError(err)
+			if ok && zerr.Code == CodeNotFound {
+				return nil
+			}
+			if !ok || !zerr.Retryable {
+				return err
+			}
+			if zerr.hasRetryAfter {
+				retryAfter = zerr.RetryAfter
+			}
+		} else {
+			readiness := detail.readiness()
+			if readiness == ReadinessGone {
+				return nil
+			}
+			if verdict := deleteEndedError(id, detail); verdict != nil {
+				return verdict
+			}
+			if readiness == ReadinessDeleting {
+				attempt = 0
+				continue
+			}
+		}
+		wait := s.client.poll(attempt)
+		attempt++
+		if retryAfter > wait {
+			wait = retryAfter
+		}
+		if err := sleep(ctx, wait); err != nil {
+			return err
+		}
+	}
+}
+
+// DeleteOption configures Delete.
+type DeleteOption func(*deleteRequest)
+
+type deleteRequest struct{ noWait bool }
+
+// WithoutWait makes Delete return as soon as the delete is accepted, without
+// waiting for the box to be gone: a box on a tailnet is signed out first, which
+// takes minutes.
+func WithoutWait() DeleteOption { return func(r *deleteRequest) { r.noWait = true } }
+
 // Delete deletes a box, permanently and at once: no copy is kept and every
-// stored backup of it is purged. Nothing can be recovered.
-func (s *SandboxesService) Delete(ctx context.Context, id string) error {
+// stored backup of it is purged. Nothing can be recovered. It returns once the box
+// is gone and its name is free for a new Create: at once when the server answers
+// that, else it waits for the box's host to tear it down (no deadline of its own;
+// bound it with ctx, or pass WithoutWait). A box that reads running or paused again
+// (the delete did not take effect) is CodeConflict.
+func (s *SandboxesService) Delete(ctx context.Context, id string, opts ...DeleteOption) error {
+	var req deleteRequest
+	for _, opt := range opts {
+		opt(&req)
+	}
 	s.client.forget(id)
-	return s.client.api(ctx, "DELETE", "/sandbox/"+url.PathEscape(id), nil, nil, false, nil)
+	var out struct {
+		Readiness Readiness `json:"readiness"`
+	}
+	if err := s.client.api(ctx, "DELETE", "/sandbox/"+url.PathEscape(id), nil, &out, false, nil); err != nil && !errors.Is(err, io.EOF) {
+		return err
+	}
+	if req.noWait || out.Readiness != ReadinessDeleting {
+		return nil
+	}
+	return s.waitGone(ctx, id)
 }
 
 // SetTier moves a box to another tier. A running box restarts into it.

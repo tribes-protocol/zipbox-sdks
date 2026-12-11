@@ -1,0 +1,32 @@
+{
+  "name": "sandboxes_delete_no_wait",
+  "description": "delete with wait false returns on the 202 without waiting for the box to be gone: for a delete that signs the box out of a tailnet first and takes minutes.",
+  "call": {
+    "op": "sandboxes.delete",
+    "args": {
+      "id": "sbx_1",
+      "wait": false
+    }
+  },
+  "exchanges": [
+    {
+      "request": {
+        "method": "DELETE",
+        "path": "/sandbox/sbx_1",
+        "headers": {
+          "authorization": "Bearer zb_TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT"
+        }
+      },
+      "response": {
+        "status": 202,
+        "body": {
+          "success": true,
+          "readiness": "deleting"
+        }
+      }
+    }
+  ],
+  "expect": {
+    "result": null
+  }
+}

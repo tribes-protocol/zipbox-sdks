@@ -36,7 +36,7 @@ A runnable version is in [`../examples/go/quickstart`](../examples/go/quickstart
 ## The surface
 
 - `c.Sandboxes`: `Create(ctx, CreateOptions)`, `GetOrCreate(ctx, name, CreateOptions)`,
-  `List`, `Get`, `Pause`, `Resume`, `Restart`, `CancelTransition`, `Delete(ctx, id)`,
+  `List`, `Get`, `Pause`, `Resume`, `Restart`, `CancelTransition`, `Delete(ctx, id)` (returns once the box is gone; `WithoutWait()` to skip),
   `SetTier`, `SetDeadline(ctx, id, DeadlineOptions)`, `ClearDeadline(ctx, id)`, `WaitReady`,
   `Fork(ctx, sourceID, ForkOptions)`, `GetFork(ctx, childID)`.
   `c.Sandbox(id)` returns a handle without a call.

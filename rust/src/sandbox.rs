@@ -15,9 +15,9 @@ use crate::files::{resolve_path, Files};
 use crate::pty::PtyClient;
 use crate::tailscale::Tailscale;
 use crate::types::{
-    DeadlineOptions, ExecEvent, ExecOptions, ExecRecord, ExecRequestBody, ExecResult, ForkOptions,
-    Language, LogOptions, OutputStream, Preview, SandboxDeadline, SandboxDetail, SandboxFork,
-    SshInfo, TransitionCancelOutcome,
+    DeadlineOptions, DeleteOptions, ExecEvent, ExecOptions, ExecRecord, ExecRequestBody,
+    ExecResult, ForkOptions, Language, LogOptions, OutputStream, Preview, SandboxDeadline,
+    SandboxDetail, SandboxFork, SshInfo, TransitionCancelOutcome,
 };
 
 /// Captures the desktop (`:10`) with ffmpeg's x11grab, which the platform image
@@ -125,6 +125,11 @@ impl Sandbox {
     /// Deletes the box, permanently and at once (see [`crate::Sandboxes::delete`]).
     pub async fn delete(&self) -> Result<()> {
         self.client.sandboxes().delete(&self.id).await
+    }
+
+    /// Deletes the box with options (see [`crate::Sandboxes::delete_with`]).
+    pub async fn delete_with(&self, options: DeleteOptions) -> Result<()> {
+        self.client.sandboxes().delete_with(&self.id, options).await
     }
 
     /// Moves the box to another tier (`xs` … `xxl`).

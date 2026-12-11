@@ -123,6 +123,31 @@ export function pauseEndedError(id: string, detail: SandboxDetail): ZipboxError 
 }
 
 /**
+ * The error a wait for a delete raises for a box that will not be gone by itself, or
+ * null while it may (`deleting`, `gone`, and `settling`, which a delete passes
+ * through). A box that reads ready, paused or failed again was not deleted. An
+ * answered verdict, never retryable.
+ */
+export function deleteEndedError(id: string, detail: SandboxDetail): ZipboxError | null {
+  const readiness = readinessOf(detail)
+  switch (readiness) {
+    case 'deleting':
+    case 'gone':
+    case 'settling':
+      return null
+    case 'ready':
+    case 'awaits_tailnet':
+    case 'paused':
+    case 'start_failed':
+      return new ZipboxError({
+        code: 'conflict',
+        message: `box ${id} is ${readiness}: its delete was cancelled or did not take effect`,
+        retryable: false
+      })
+  }
+}
+
+/**
  * The error a box call raises on a detail it cannot call: a private box that has not
  * joined a tailnet answers only once the owner's auth key joins it
  * (`tailnet_not_connected`); anything else is `box_not_running`, retryable only

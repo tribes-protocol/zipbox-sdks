@@ -300,6 +300,9 @@ func invoke(ctx context.Context, c *Client, op string, args map[string]any) (any
 	case "sandboxes.setTier":
 		return nil, c.Sandboxes.SetTier(ctx, id, str(args, "tier"))
 	case "sandboxes.delete":
+		if wait, ok := args["wait"].(bool); ok && !wait {
+			return nil, c.Sandboxes.Delete(ctx, id, WithoutWait())
+		}
 		return nil, c.Sandboxes.Delete(ctx, id)
 	case "sandbox.exec":
 		return box.Exec(ctx, str(args, "cmd"))

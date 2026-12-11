@@ -1,0 +1,79 @@
+{
+  "name": "sandboxes_create_name_releasing_retries",
+  "description": "A create of a name the caller's deleted box still holds answers 409 conflict with retryable true: the create is sent again after retryAfterMs (here 0) and takes the name once the delete has landed.",
+  "call": {
+    "op": "sandboxes.create",
+    "args": {
+      "name": "worker-1"
+    }
+  },
+  "exchanges": [
+    {
+      "request": {
+        "method": "POST",
+        "path": "/sandbox/identity/claim",
+        "headers": {
+          "authorization": "Bearer zb_TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT",
+          "idempotency-key": "{{ANY}}",
+          "content-type": "application/json"
+        },
+        "body": {
+          "name": "worker-1"
+        }
+      },
+      "response": {
+        "status": 409,
+        "headers": {
+          "retry-after": "0"
+        },
+        "body": {
+          "error": {
+            "code": "conflict",
+            "message": "This name is still being released by your deleted machine; retry shortly.",
+            "requestId": "req_test",
+            "retryable": true,
+            "retryAfterMs": 0,
+            "docsUrl": "https://zipbox.ai/docs/errors#conflict"
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "path": "/sandbox/identity/claim",
+        "headers": {
+          "authorization": "Bearer zb_TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT",
+          "idempotency-key": "{{ANY}}",
+          "content-type": "application/json"
+        },
+        "body": {
+          "name": "worker-1"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "sandboxId": "sbx_2",
+          "name": "worker-1",
+          "status": "running",
+          "created": true,
+          "ready": true,
+          "readiness": "ready",
+          "httpsReady": true,
+          "baseUrl": "{{BASE}}",
+          "boxToken": "bt_test_token",
+          "phase": "running",
+          "allowedActions": ["pause", "restart", "delete", "fork"]
+        }
+      }
+    }
+  ],
+  "expect": {
+    "result": {
+      "id": "sbx_2",
+      "ready": true,
+      "baseUrl": "{{BASE}}"
+    }
+  }
+}

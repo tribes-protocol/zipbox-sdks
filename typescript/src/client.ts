@@ -34,6 +34,7 @@ import { BoxTransport, ControlPlane } from './transport.js'
 import type {
   CallOptions,
   CreateSandboxOptions,
+  DeleteSandboxOptions,
   ForkSandboxOptions,
   JsonObject,
   SandboxDeadline,
@@ -239,10 +240,15 @@ export class Sandboxes {
 
   /**
    * Delete a box, permanently and at once: no copy is kept and every stored backup
-   * of it is purged. Nothing can be recovered.
+   * of it is purged. Nothing can be recovered. Returns once the box is gone and its
+   * name is free for a new `create`: at once when the server answers that, else it
+   * waits for the box's host to tear it down (no deadline; pass a signal to stop
+   * waiting, or `wait: false` to return as soon as the delete is accepted). A box
+   * that reads running or paused again (the delete did not take effect) raises
+   * `conflict`.
    */
-  delete(id: string, options: CallOptions = {}): Promise<void> {
-    return deleteBox(this.ctx, id, options.signal)
+  delete(id: string, options: DeleteSandboxOptions = {}): Promise<void> {
+    return deleteBox(this.ctx, id, options)
   }
 
   /** Move a box to another tier. */

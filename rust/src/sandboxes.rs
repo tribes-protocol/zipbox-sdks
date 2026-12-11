@@ -12,8 +12,8 @@ use crate::client::{decode_json, encode, json_body, Body, Zipbox};
 use crate::error::{Error, ErrorCode, Result};
 use crate::sandbox::Sandbox;
 use crate::types::{
-    CreateOptions, DeadlineOptions, ForkOptions, SandboxDeadline, SandboxDetail, SandboxFork,
-    SandboxInfo, TransitionCancelOutcome,
+    CreateOptions, DeadlineOptions, DeleteOptions, ForkOptions, SandboxDeadline, SandboxDetail,
+    SandboxFork, SandboxInfo, TransitionCancelOutcome,
 };
 
 const READINESS: [&str; 7] = [
@@ -129,6 +129,22 @@ fn pause_ended_error(id: &str, detail: &SandboxDetail) -> Option<Error> {
     Some(err)
 }
 
+/// The error a wait for a delete returns for a box that will not be gone by itself,
+/// or `None` while it may (`deleting`, `gone`, and `settling`, which a delete passes
+/// through). A box that reads ready, paused or failed again was not deleted. An
+/// answered verdict, never retryable.
+fn delete_ended_error(id: &str, detail: &SandboxDetail) -> Option<Error> {
+    let mut err = match readiness_of(detail) {
+        "deleting" | "gone" | "settling" => return None,
+        other => Error::new(
+            ErrorCode::Conflict,
+            format!("box {id} is {other}: its delete was cancelled or did not take effect"),
+        ),
+    };
+    err.retryable = false;
+    Some(err)
+}
+
 /// What a wait waits for: the box answering (`ready`), or its Pause taking effect
 /// (`paused`). It is the `until` of `GET /sandbox/:id/wait`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -144,6 +160,13 @@ impl WaitTarget {
             WaitTarget::Paused => "paused",
         }
     }
+}
+
+/// What `DELETE /sandbox/:id` answers: `gone` (200) or `deleting` (202). Absent from
+/// an older control plane.
+#[derive(Deserialize)]
+struct DeleteAnswer {
+    readiness: Option<String>,
 }
 
 /// One read inside a wait: `Ok(true)` once the wait is over, `Ok(false)` while the
@@ -496,15 +519,73 @@ impl Sandboxes {
 
     /// Deletes a box, permanently and at once: no copy is kept and every stored
     /// backup of it is purged. Nothing can be recovered.
+    ///
+    /// Returns once the box is gone and its name is free for a new
+    /// [`Sandboxes::create`]: at once when the server answers that, else it waits
+    /// for the box's host to tear it down, with no deadline (drop the future to stop
+    /// waiting; the delete goes on). A box that reads running or paused again (the
+    /// delete did not take effect) is [`ErrorCode::Conflict`]. See
+    /// [`Sandboxes::delete_with`] to return as soon as the delete is accepted.
     pub async fn delete(&self, id: &str) -> Result<()> {
+        self.delete_with(id, DeleteOptions::default()).await
+    }
+
+    /// [`Sandboxes::delete`] with options: `wait: false` returns as soon as the
+    /// delete is accepted, without waiting for the box to be gone.
+    pub async fn delete_with(&self, id: &str, options: DeleteOptions) -> Result<()> {
         self.forget(id);
-        self.client
-            .api_unit(
+        let resp = self
+            .client
+            .api(
                 Method::DELETE,
                 &format!("/sandbox/{}", encode(id)),
                 Body::None,
+                HeaderMap::new(),
+                false,
             )
-            .await
+            .await?;
+        if !options.wait {
+            return Ok(());
+        }
+        let bytes = resp.bytes().await.map_err(Error::transport)?;
+        let deleting = serde_json::from_slice::<DeleteAnswer>(&bytes)
+            .is_ok_and(|answer| answer.readiness.as_deref() == Some("deleting"));
+        if deleting {
+            self.wait_gone(id).await?;
+        }
+        Ok(())
+    }
+
+    /// Waits until a deleted box is gone, on `GET /sandbox/:id/wait?until=gone`: the
+    /// server holds the request until the box's host has torn it down. A held answer
+    /// that is still deleting is asked again at once; a 404 (its record no longer
+    /// exists) is gone. A read that fails with a retryable error, or a box that
+    /// reads settling, goes on the poll ladder, never sooner than its `retry_after`.
+    /// A box the delete did not take is [`ErrorCode::Conflict`].
+    async fn wait_gone(&self, id: &str) -> Result<()> {
+        let mut backoff = self.poll_backoff();
+        loop {
+            let retry_after = match self.wait_read(id, "gone").await {
+                Ok(detail) => {
+                    let readiness = readiness_of(&detail);
+                    if readiness == "gone" {
+                        return Ok(());
+                    }
+                    if let Some(err) = delete_ended_error(id, &detail) {
+                        return Err(err);
+                    }
+                    if readiness == "deleting" {
+                        backoff.reset();
+                        continue;
+                    }
+                    Duration::ZERO
+                }
+                Err(err) if err.code == ErrorCode::NotFound => return Ok(()),
+                Err(err) if err.retryable => err.retry_after.unwrap_or_default(),
+                Err(err) => return Err(err),
+            };
+            tokio::time::sleep(backoff.next_delay().max(retry_after)).await;
+        }
     }
 
     /// Moves a box to another tier (`xs` … `xxl`).
@@ -709,7 +790,7 @@ impl Sandboxes {
     async fn wait_until(&self, id: &str, until: WaitTarget) -> Result<SandboxDetail> {
         let mut backoff = self.poll_backoff();
         loop {
-            let retry_after = match self.wait_read(id, until).await {
+            let retry_after = match self.wait_read(id, until.as_str()).await {
                 Ok(detail) => {
                     if settled(id, &detail, until)? {
                         return Ok(detail);
@@ -727,12 +808,12 @@ impl Sandboxes {
         }
     }
 
-    async fn wait_read(&self, id: &str, until: WaitTarget) -> Result<SandboxDetail> {
+    async fn wait_read(&self, id: &str, until: &str) -> Result<SandboxDetail> {
         let detail: SandboxDetail = self
             .client
             .api_json(
                 Method::GET,
-                &format!("/sandbox/{}/wait?until={}", encode(id), until.as_str()),
+                &format!("/sandbox/{}/wait?until={until}", encode(id)),
                 Body::None,
             )
             .await?;

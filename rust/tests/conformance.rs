@@ -8,8 +8,8 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use futures::StreamExt;
 use serde_json::{json, Value};
 use zipbox::{
-    CreateOptions, DeadlineOptions, Error, ExecEvent, ForkOptions, ForkSourcePolicy, LogOptions,
-    OutputStream, Signal, Zipbox,
+    CreateOptions, DeadlineOptions, DeleteOptions, Error, ExecEvent, ForkOptions, ForkSourcePolicy,
+    LogOptions, OutputStream, Signal, Zipbox,
 };
 
 use common::{dead_origin, subset, MockServer};
@@ -170,7 +170,12 @@ async fn run_op(zb: &Zipbox, op: &str, args: &Value) -> Result<Value, Error> {
         ))),
         "sandboxes.delete" => zb
             .sandboxes()
-            .delete(arg(args, "id"))
+            .delete_with(
+                arg(args, "id"),
+                DeleteOptions {
+                    wait: args["wait"].as_bool().unwrap_or(true),
+                },
+            )
             .await
             .map(|_| Value::Null),
         "sandboxes.setTier" => zb

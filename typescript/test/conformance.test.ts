@@ -288,7 +288,10 @@ async function run(zb: Zipbox, op: string, args: Record<string, unknown>): Promi
     case 'sandboxes.setTier':
       return zb.sandboxes.setTier(arg(args, 'id'), arg(args, 'tier') === 'm' ? 'm' : 's')
     case 'sandboxes.delete':
-      return zb.sandboxes.delete(arg(args, 'id'))
+      return zb.sandboxes.delete(
+        arg(args, 'id'),
+        typeof args.wait === 'boolean' ? { wait: args.wait } : {}
+      )
     case 'sandbox.exec':
       return box().exec(arg(args, 'cmd'))
     case 'sandbox.execBackground':

@@ -264,6 +264,16 @@ export interface CallOptions {
   signal?: AbortSignal
 }
 
+/** Options for {@link Sandboxes.delete} and {@link Sandbox.delete}. */
+export interface DeleteSandboxOptions extends CallOptions {
+  /**
+   * Wait until the box is gone and its name is free. Default true. Pass false to
+   * return as soon as the delete is accepted: a box on a tailnet is signed out
+   * first, which takes minutes.
+   */
+  wait?: boolean
+}
+
 /**
  * What {@link Sandboxes.cancelTransition} did. `cleared`: nothing was executing on a
  * host, so the queued change was dropped and the box is already back where it was.

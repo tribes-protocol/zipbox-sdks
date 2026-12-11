@@ -69,7 +69,7 @@ const resumed = await zb.sandboxes.resume(id) // returns the box ready, files an
 await zb.sandboxes.restart(id) // files survive
 await zb.sandboxes.cancelTransition(id) // 'cleared' | 'cancelling' | 'none'; conflict past the point of no return
 await zb.sandboxes.setTier(id, 'm')
-await zb.sandboxes.delete(id) // permanent and immediate: nothing is kept, nothing can be recovered
+await zb.sandboxes.delete(id) // permanent: nothing can be recovered. Returns once the box is gone ({ wait: false } to skip)
 const handle = zb.sandbox(id) // no network call
 ```
 

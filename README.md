@@ -72,6 +72,13 @@ already has the name is returned as it is (a different tier is not an error and 
 resized). An account holds 250 machine names and a deleted box keeps its name, so reuse a
 fixed pool of names with get-or-create rather than a fresh name per job; a new name past the
 limit raises `machine_limit_reached` ([zipbox.ai/docs/machine-limit](https://zipbox.ai/docs/machine-limit)).
+`delete` returns once the box is gone and its name is free: a delete the server answers `202`
+(its host is still tearing the box down) is followed with `GET /sandbox/:id/wait?until=gone`,
+with no deadline. Opt out with `wait: false` (TypeScript), `wait=False` (Python),
+`WithoutWait()` (Go) or `delete_with(id, DeleteOptions { wait: false })` (Rust): a box on a
+tailnet is signed out first, which takes minutes. A `create` of a name whose delete is still
+landing gets a `conflict` with `retryable: true`, which `create` sends again after its
+`retryAfterMs`.
 
 `create` (and `getOrCreate`, when it creates) also takes a delete deadline: `deleteAt` or
 `ttlSeconds`, not both, at least 60 s and at most 365 days ahead. At that time the server
@@ -151,6 +158,25 @@ mirror `tribes-protocol/zipbox-sdks` (Apache-2.0), which the package registries 
 module resolution point at.
 
 ## Release notes
+
+### 0.5.0 (2026-12-11)
+
+`delete` returns once the box is gone and its name is free. The API now answers a delete on
+its host's teardown: `200` with `readiness: gone`, or `202` with `readiness: deleting` when
+that takes more than about 2 s. Every SDK follows a `202` with
+`GET /sandbox/:id/wait?until=gone`, the way `pause` waits for `paused` (no deadline; a
+retryable read waits on the poll backoff; a `404` from the wait means gone), so a `create` of
+the same name right after `delete` goes through. A box that reads running or paused again in
+that wait raises `conflict`.
+
+- New option to return as soon as the delete is accepted: `wait: false` (TypeScript),
+  `wait=False` (Python), `WithoutWait()` (Go), `delete_with(id, DeleteOptions { wait: false })`
+  (Rust). Use it for a box on a tailnet, which is signed out first and takes minutes.
+- A `create` of a name that a box of yours still holds while it is being deleted answers
+  `conflict` with `retryable: true` and `retryAfterMs`, which `create` retries like any
+  retryable error.
+- Go: `Sandboxes.Delete` and `Box.Delete` take trailing `...DeleteOption`; existing calls
+  compile unchanged. Rust: `delete_with` is new; `delete` keeps its signature.
 
 ### 0.4.1 (2026-12-10)
 

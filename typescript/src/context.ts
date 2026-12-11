@@ -1,11 +1,18 @@
 import { backoffDelay, sleep } from './backoff.js'
 import type { DirectDialer } from './direct.js'
 import { ZipboxError } from './errors.js'
-import { isSandboxDeadline, isSandboxDetail, isTransitionCancelResult, readJson } from './guards.js'
-import { endedError, pauseEndedError, readinessOf } from './readiness.js'
+import {
+  isRecord,
+  isSandboxDeadline,
+  isSandboxDetail,
+  isTransitionCancelResult,
+  readJson
+} from './guards.js'
+import { deleteEndedError, endedError, pauseEndedError, readinessOf } from './readiness.js'
 import type { BoxTransport, ControlPlane } from './transport.js'
 import type {
   DeleteDeadline,
+  DeleteSandboxOptions,
   SandboxDeadline,
   SandboxDetail,
   SandboxTier,
@@ -94,7 +101,7 @@ function settle(id: string, detail: SandboxDetail, until: WaitTarget): SandboxDe
 async function readWait(
   ctx: ClientContext,
   id: string,
-  until: WaitTarget,
+  until: WaitTarget | 'gone',
   signal: AbortSignal | undefined
 ): Promise<SandboxDetail> {
   const response = await ctx.api.request({
@@ -421,17 +428,65 @@ export async function clearDeadline(
   return readJson(response, isSandboxDeadline, 'DELETE /sandbox/:id/deadline')
 }
 
+/**
+ * Wait until a deleted box is gone, on `GET /sandbox/:id/wait?until=gone`: the server
+ * holds the request until the box's host has torn it down. A held answer that is
+ * still `deleting` is asked again at once; a `404` (its record no longer exists) is
+ * gone. There is no deadline; abort with the signal. A read that fails with a
+ * retryable error, or a box that reads `settling`, goes on the poll ladder, never
+ * sooner than its `retryAfterMs`. A box the delete did not take raises `conflict`.
+ */
+async function waitGone(
+  ctx: ClientContext,
+  id: string,
+  signal: AbortSignal | undefined
+): Promise<void> {
+  for (let attempt = 0; ; ) {
+    let retryAfterMs = 0
+    let detail: SandboxDetail | null = null
+    try {
+      detail = await readWait(ctx, id, 'gone', signal)
+    } catch (error) {
+      if (!(error instanceof ZipboxError)) throw error
+      if (error.code === 'not_found') return
+      if (!error.retryable) throw error
+      retryAfterMs = error.retryAfterMs ?? 0
+    }
+    if (detail !== null) {
+      const readiness = readinessOf(detail)
+      if (readiness === 'gone') return
+      const ended = deleteEndedError(id, detail)
+      if (ended !== null) throw ended
+      if (readiness === 'deleting') {
+        attempt = 0
+        // No delay: the server held this request. The zero sleep only honours an abort.
+        await sleep(0, signal)
+        continue
+      }
+    }
+    await sleep(Math.max(retryAfterMs, pollDelay(ctx, attempt++)), signal)
+  }
+}
+
+/**
+ * Delete the box and return once it is gone and its name is free: at once when the
+ * server answered that (200), else after waiting for its host to tear it down (202,
+ * `readiness: deleting`), unless `wait` is false.
+ */
 export async function deleteBox(
   ctx: ClientContext,
   id: string,
-  signal?: AbortSignal
+  options: DeleteSandboxOptions = {}
 ): Promise<void> {
   ctx.boxes.invalidate(id)
-  await ctx.api.request({
+  const response = await ctx.api.request({
     method: 'DELETE',
     path: boxPath(id),
-    signal
+    signal: options.signal
   })
+  if (options.wait === false) return
+  const body = parseBody(await response.text())
+  if (isRecord(body) && body.readiness === 'deleting') await waitGone(ctx, id, options.signal)
 }
 
 /** The retry delay for the n-th consecutive failure of a resumable stream. */

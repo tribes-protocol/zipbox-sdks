@@ -27,7 +27,7 @@ Requests that carry an `Origin` header are refused with `403`: keys are for serv
 | `GET /billing/usage`                  | Recent metered usage                                                                                            |
 | `GET /sandbox`                        | Your boxes                                                                                                      |
 | `GET /sandbox/:id`                    | One box, plus `ready`, `baseUrl` and `boxToken`                                                                 |
-| `GET /sandbox/:id/wait`               | `?until=ready\|paused`: answers the box once it gets there ([Waiting](#waiting-for-a-box))                      |
+| `GET /sandbox/:id/wait`               | `?until=ready\|paused\|gone`: answers the box once it gets there ([Waiting](#waiting-for-a-box))                |
 | `POST /sandbox/identity/claim`        | Create a box: `{name?, tier?, sshPublicKey?, timeZone?, mailbox?, private?, imageUrl?, deleteAt?, ttlSeconds?}` |
 | `POST /sandbox/:id/pause`             | Pause: the box bills nothing while paused → `200` paused, or `202` on its way                                   |
 | `POST /sandbox/:id/resume`            | Resume a paused box → `200` ready, or `202` on its way (`/restore` is the same route)                           |
@@ -36,7 +36,7 @@ Requests that carry an `Origin` header are refused with `403`: keys are for serv
 | `POST /sandbox/:id/fork`              | Fork a box: `{name, sourcePolicy}` with an `Idempotency-Key` → `202` ([Fork](https://zipbox.ai/docs/fork.md))                       |
 | `GET /sandbox/:id/fork`               | The fork making this (new) box: phase, source recovery, waits, error                                            |
 | `POST /sandbox/:id/tier`              | Resize: `{tier}`                                                                                                |
-| `DELETE /sandbox/:id`                 | Delete, permanently and at once: no copy is kept, no body                                                       |
+| `DELETE /sandbox/:id`                 | Delete, permanently and at once: no copy is kept, no body → `200` gone, or `202` on its way ([Delete](#delete)) |
 | `PUT /sandbox/:id/deadline`           | Set or move the delete deadline: `{deleteAt \| ttlSeconds}` ([Delete deadline](#delete-deadline))               |
 | `DELETE /sandbox/:id/deadline`        | Remove the delete deadline                                                                                      |
 | `GET /sandbox/:id/tailscale`          | The box's tailnet status: `{tailscale, privateMode}`                                                            |
@@ -202,9 +202,23 @@ Both answer with the box in the same shape as `GET /sandbox/:id` (the row plus `
 
 `POST /sandbox/:id/restore` is the same route as `/resume`. A resume on a box whose pause is still landing (`stopping`) answers `409 conflict`: wait with `?until=paused`, then resume. `POST /sandbox/:id/reset` (restart) usually answers `202`: a restart is a boot.
 
+## Delete
+
+```sh
+curl -X DELETE https://api.tribes.xyz/sandbox/$ID \
+  -H "Authorization: Bearer $ZIPBOX_API_KEY"
+```
+
+The delete is permanent and immediate: no copy is kept. It answers once the box's host has torn the box down, or after about 2 seconds while it still does:
+
+- `200 {"success": true, "readiness": "gone"}` - the box is deleted and its name is free: a create of the same name goes through at once.
+- `202 {"success": true, "readiness": "deleting"}` - the box's host is still tearing it down (a host finishing a backup of it can take seconds more). Wait for it with `GET /sandbox/:id/wait?until=gone` ([below](#waiting-for-a-box)), as the SDKs' `delete` does.
+
+Until then the box still holds its name. A create of that name in the meantime answers `409 conflict` with `retryable: true` and `retryAfterMs`: send it again after that, with the same `Idempotency-Key` (the SDKs retry it like any retryable error). `retryAfterMs` is 2 seconds while a host tears the box down, and 30 seconds for a delete that takes minutes (a box signed out of its tailnet first). A name another account holds, or that a box of yours that is not being deleted holds, is a `409 conflict` with `retryable: false`.
+
 ## Waiting for a box
 
-`GET /sandbox/:id/wait?until=ready` and `?until=paused` hold the request until the box's `readiness` reaches `until`, then answer `200` with the box in the shape of `GET /sandbox/:id`. The server is told by the box's host when it gets there; nothing polls. It also answers, with the box as it is, when the box reaches a state `until` cannot come from by itself (for `ready`: `paused`, `start_failed`, `deleting`, `gone` or `awaits_tailnet`; for `paused`: `deleting` or `gone`), and when its hold limit (about 50 seconds) passes. Read `readiness` in the answer: if it is not what you waited for and still `settling`, ask again at once. The SDKs do this with no deadline of their own, until the box gets there, raises its verdict, or the caller cancels. The route answers `404` when the box is not yours.
+`GET /sandbox/:id/wait?until=ready`, `?until=paused` and `?until=gone` hold the request until the box's `readiness` reaches `until`, then answer `200` with the box in the shape of `GET /sandbox/:id`. The server is told by the box's host when it gets there; nothing polls. It also answers, with the box as it is, when the box reaches a state `until` cannot come from by itself (for `ready`: `paused`, `start_failed`, `deleting`, `gone` or `awaits_tailnet`; for `paused`: `deleting` or `gone`; for `gone`: anything but `deleting`), and when its hold limit (about 50 seconds) passes. Read `readiness` in the answer: if it is not what you waited for and still `settling` (`deleting` for `gone`), ask again at once. A wait for `gone` answers with the deleted box itself (`readiness: gone`), where `GET /sandbox/:id` answers `404`; its name is free from then on. The SDKs wait for `ready`, `paused` and (after a `202` delete) `gone` with no deadline of their own, until the box gets there, raises its verdict, or the caller cancels. The route answers `404` when the box is not yours or its record no longer exists: for a wait for `gone` after your own delete, a `404` means the box is gone.
 
 ```sh
 curl "https://api.tribes.xyz/sandbox/$ID/wait?until=ready" \

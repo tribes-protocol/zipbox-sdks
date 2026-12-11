@@ -1,6 +1,6 @@
 {
   "name": "sandboxes_delete",
-  "description": "delete \u2192 DELETE /sandbox/:id with no body: the box is deleted at once and for good.",
+  "description": "delete \u2192 DELETE /sandbox/:id with no body: the box is deleted at once and for good, and its host tore it down inside the request (200, readiness gone).",
   "call": {
     "op": "sandboxes.delete",
     "args": {
@@ -19,7 +19,8 @@
       "response": {
         "status": 200,
         "body": {
-          "success": true
+          "success": true,
+          "readiness": "gone"
         }
       }
     }

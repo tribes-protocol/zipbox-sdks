@@ -1,0 +1,53 @@
+{
+  "name": "sandboxes_delete_accepted_wait_not_found_is_gone",
+  "description": "A wait for gone that answers 404 (the box's record no longer exists) means the box is gone: delete returns, and nothing else is read.",
+  "call": {
+    "op": "sandboxes.delete",
+    "args": {
+      "id": "sbx_1"
+    }
+  },
+  "exchanges": [
+    {
+      "request": {
+        "method": "DELETE",
+        "path": "/sandbox/sbx_1",
+        "headers": {
+          "authorization": "Bearer zb_TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT"
+        }
+      },
+      "response": {
+        "status": 202,
+        "body": {
+          "success": true,
+          "readiness": "deleting"
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/sandbox/sbx_1/wait?until=gone",
+        "headers": {
+          "authorization": "Bearer zb_TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT"
+        }
+      },
+      "response": {
+        "status": 404,
+        "body": {
+          "error": {
+            "code": "not_found",
+            "message": "Sandbox not found",
+            "requestId": "req_test",
+            "retryable": false,
+            "retryAfterMs": null,
+            "docsUrl": "https://zipbox.ai/docs/errors#not_found"
+          }
+        }
+      }
+    }
+  ],
+  "expect": {
+    "result": null
+  }
+}

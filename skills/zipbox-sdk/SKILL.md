@@ -270,8 +270,9 @@ Every error carries a `code`; branch on it, not on the message:
 | `invalid_request`             | Fix the request                                        |
 | `machine_limit_reached`       | Reuse one of the account's existing names              |
 
-Each error's `docs_url` / `docsUrl` points at the matching section of
-`references/errors.md`.
+`delete` returns once the box is gone and its name is free (`wait: false` returns sooner). A
+`conflict` with `retryable` true is a name a box being deleted still holds; `create` retries it.
+Each error's `docs_url` / `docsUrl` points at the matching section of `references/errors.md`.
 
 ## I need to… → read this
 

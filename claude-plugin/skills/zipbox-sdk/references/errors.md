@@ -23,7 +23,7 @@ No box, command, PTY, preview or token ends because time passed. There is no idl
 | 403    | `machine_limit_reached`                 | No - reuse one of your existing machine names               |
 | 403    | `requires_interactive`                  | No - do it from the dashboard, signed in                    |
 | 404    | `not_found`                             | No                                                          |
-| 409    | `conflict`                              | No - the box is in the wrong state; read it and act on that |
+| 409    | `conflict`                              | No - wrong state: read the box. Yes if `retryable` is true  |
 | 409    | `name_taken`                            | No - pick another name                                      |
 | 409    | `source_unsupported`                    | No - this box cannot be forked                              |
 | 409    | `source_busy`                           | Later - once the source's change in flight has settled      |
@@ -87,6 +87,8 @@ No such box (or it is not yours), no such command id, or no such file. Box ids c
 ## conflict
 
 The box or resource is in a state that does not allow this: resuming a box that is already running, restarting one that is paused, resizing during a resize, a file operation whose destination exists. Read the box (`GET /sandbox/:id`) and act on its `status`. An SDK `pause` that is waiting for the box to read paused raises `conflict`, not retryable, when the box reads running again: its pause was cancelled (`cancelTransition`) or did not take effect.
+
+One `conflict` clears by itself: a create of a name that a box of yours still holds while it is being deleted. It carries `retryable: true` and `retryAfterMs`, and the SDKs send the create again after that, with the same `Idempotency-Key`. The name is free once the delete lands ([Delete](https://zipbox.ai/docs/http-api.md#delete)). A name held by another account, or by a box of yours that is not being deleted, is a `conflict` that is not retryable.
 
 ## rate_limited
 

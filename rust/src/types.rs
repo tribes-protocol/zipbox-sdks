@@ -361,6 +361,21 @@ impl ForkSourcePolicy {
     }
 }
 
+/// Options for [`crate::Sandboxes::delete_with`] and [`crate::Sandbox::delete_with`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DeleteOptions {
+    /// Wait until the box is gone and its name is free. Default `true`. `false`
+    /// returns as soon as the delete is accepted: a box on a tailnet is signed out
+    /// first, which takes minutes.
+    pub wait: bool,
+}
+
+impl Default for DeleteOptions {
+    fn default() -> DeleteOptions {
+        DeleteOptions { wait: true }
+    }
+}
+
 /// Options for [`crate::Sandboxes::fork`]. Build them with [`ForkOptions::new`]:
 /// it waits for the new box by default, like the other SDKs.
 ///

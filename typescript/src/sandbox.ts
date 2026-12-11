@@ -24,6 +24,7 @@ import { parseSse } from './sse.js'
 import { Tailscale } from './tailscale.js'
 import type {
   CallOptions,
+  DeleteSandboxOptions,
   CommandEventsOptions,
   CommandRecord,
   ExecBackgroundOptions,
@@ -713,8 +714,8 @@ export class Sandbox {
   }
 
   /** Delete the box, permanently and at once (see {@link Sandboxes.delete}). */
-  delete(options: CallOptions = {}): Promise<void> {
-    return deleteBox(this.ctx, this.id, options.signal)
+  delete(options: DeleteSandboxOptions = {}): Promise<void> {
+    return deleteBox(this.ctx, this.id, options)
   }
 
   /**

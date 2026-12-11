@@ -154,7 +154,7 @@ def run_sync_op(zb: Zipbox, op: str, a: dict[str, Any]) -> Any:
         case "sandboxes.setTier":
             return zb.sandboxes.set_tier(a["id"], a["tier"])
         case "sandboxes.delete":
-            return zb.sandboxes.delete(a["id"])
+            return zb.sandboxes.delete(a["id"], wait=a.get("wait", True))
     assert box is not None or op.startswith("account.")
     match op:
         case "sandbox.exec":
@@ -238,7 +238,7 @@ async def run_async_op(zb: AsyncZipbox, op: str, a: dict[str, Any]) -> Any:
         case "sandboxes.setTier":
             return await zb.sandboxes.set_tier(a["id"], a["tier"])
         case "sandboxes.delete":
-            return await zb.sandboxes.delete(a["id"])
+            return await zb.sandboxes.delete(a["id"], wait=a.get("wait", True))
         case "sandbox.exec":
             return await box.exec(a["cmd"])
         case "sandbox.execBackground":

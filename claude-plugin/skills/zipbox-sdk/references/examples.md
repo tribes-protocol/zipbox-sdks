@@ -267,7 +267,7 @@ The [Go SDK quickstart](https://zipbox.ai/docs/sdk-go.md#quickstart) is a comple
 
 ## Claude Code inside a box, driving another box
 
-Every box already runs a coding agent and carries the Zipbox skill, so an agent on box A can create, use and pause box B.
+An agent opened on a box carries the Zipbox skill, so an agent on box A can create, use and pause box B. A box created from the dashboard boots Pi; a box created with an API key is a clean machine that boots a shell and installs no agent until you open one from the dashboard's Agents menu.
 
 1. On box A, make a key available to the agent: create one in Settings → API keys and add it to the box as a variable named `ZIPBOX_API_KEY` (box **Settings → Provider keys → Key = value**).
 2. Install the CLI on box A: `curl -fsSL https://zipbox.ai/install.sh | sh`.

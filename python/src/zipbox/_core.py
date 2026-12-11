@@ -53,7 +53,7 @@ from zipbox._models import (
 )
 from zipbox._sse import SseMessage, SseParser
 
-VERSION = "0.4.1"
+VERSION = "0.5.0"
 DEFAULT_API_URL = "https://api.tribes.xyz"
 WORKSPACE = "/root/workspace"
 _USER_AGENT = f"zipbox-python/{VERSION}"
@@ -230,6 +230,21 @@ def pause_ended_error(sandbox_id: str, detail: SandboxDetail) -> ZipboxError | N
         )
     return ZipboxError(
         "conflict", f"Box {sandbox_id} is {readiness} and will not pause.", retryable=False
+    )
+
+
+def delete_ended_error(sandbox_id: str, detail: SandboxDetail) -> ZipboxError | None:
+    """The error a wait for a delete raises for a box that will not be gone by itself,
+    or None while it may (deleting, gone, and settling, which a delete passes through).
+    A box that reads ready, paused or failed again was not deleted. An answered
+    verdict, never retryable."""
+    readiness = readiness_of(detail)
+    if readiness in ("deleting", "gone", "settling"):
+        return None
+    return ZipboxError(
+        "conflict",
+        f"Box {sandbox_id} is {readiness}: its delete was cancelled or did not take effect.",
+        retryable=False,
     )
 
 
@@ -858,7 +873,7 @@ class Core:
                     raise
                 yield Sleep(max((error.retry_after_ms or 0) / 1000, backoff.next()))
 
-    def _read_wait(self, sandbox_id: str, until: WaitTarget) -> Op[SandboxDetail]:
+    def _read_wait(self, sandbox_id: str, until: WaitTarget | Literal["gone"]) -> Op[SandboxDetail]:
         """GET /sandbox/:id/wait?until=…: the box's detail once the server stops holding."""
         data = yield from self.control(
             "GET", f"/sandbox/{quote(sandbox_id, safe='')}/wait?until={until}"
@@ -1327,10 +1342,48 @@ class Core:
                 if detail.status != "paused":
                     raise error
 
-    def delete(self, sandbox_id: str) -> Op[None]:
-        """DELETE /sandbox/:id, no body: permanent and immediate."""
+    def _wait_gone(self, sandbox_id: str) -> Op[None]:
+        """Wait until a deleted box is gone, on ``GET /sandbox/:id/wait?until=gone``. No
+        deadline.
+
+        The server holds the request until the box's host has torn it down. A held
+        answer that is still deleting is asked again at once; a 404 (its record no
+        longer exists) is gone. A read that fails with a retryable error, or a box that
+        reads settling, goes on the poll ladder, never sooner than its
+        ``retry_after_ms``. A box the delete did not take raises ``conflict``.
+        """
+        backoff = self._poll_backoff()
+        while True:
+            retry_after_s = 0.0
+            try:
+                detail = yield from self._read_wait(sandbox_id, "gone")
+            except ZipboxError as error:
+                if error.code == "not_found":
+                    return None
+                if not error.retryable:
+                    raise
+                retry_after_s = (error.retry_after_ms or 0) / 1000
+            else:
+                readiness = readiness_of(detail)
+                if readiness == "gone":
+                    return None
+                ended = delete_ended_error(sandbox_id, detail)
+                if ended is not None:
+                    raise ended
+                if readiness == "deleting":
+                    backoff.reset()
+                    continue
+            yield Sleep(max(retry_after_s, backoff.next()))
+
+    def delete(self, sandbox_id: str, *, wait: bool = True) -> Op[None]:
+        """DELETE /sandbox/:id, no body: permanent and immediate. Returns once the box
+        is gone and its name is free: at once when the server answered that (200), else
+        after waiting for its host to tear it down (202, ``readiness: deleting``),
+        unless ``wait`` is false."""
         self.forget(sandbox_id)
-        yield from self.control("DELETE", f"/sandbox/{quote(sandbox_id, safe='')}")
+        data = yield from self.control("DELETE", f"/sandbox/{quote(sandbox_id, safe='')}")
+        if wait and isinstance(data, dict) and data.get("readiness") == "deleting":
+            yield from self._wait_gone(sandbox_id)
         return None
 
     # ---------------------------------------------------------------------- exec
