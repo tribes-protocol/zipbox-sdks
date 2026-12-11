@@ -965,19 +965,27 @@ func (s *syncBuffer) lines() int { return strings.Count(s.String(), "\n") }
 func TestMCPInit(t *testing.T) {
 	h := newHarness(t, "", "")
 	home := h.env["HOME"]
-	cursor := filepath.Join(home, ".cursor", "mcp.json")
-	os.MkdirAll(filepath.Dir(cursor), 0o755)
-	os.WriteFile(cursor, []byte(`{"mcpServers":{"other":{"command":"x"}},"theme":"dark"}`), 0o644)
-	if code := h.run("mcp", "init", "cursor"); code != 0 {
+	windsurf := filepath.Join(home, ".codeium", "windsurf", "mcp_config.json")
+	os.MkdirAll(filepath.Dir(windsurf), 0o755)
+	os.WriteFile(windsurf, []byte(`{"mcpServers":{"other":{"command":"x"}},"theme":"dark"}`), 0o644)
+	if code := h.run("mcp", "init", "windsurf"); code != 0 {
 		t.Fatalf("exit %d %s", code, h.err)
 	}
 	var doc map[string]any
-	data, _ := os.ReadFile(cursor)
+	data, _ := os.ReadFile(windsurf)
 	json.Unmarshal(data, &doc)
 	servers := doc["mcpServers"].(map[string]any)
 	zb := servers["zipbox"].(map[string]any)
 	if servers["other"] == nil || doc["theme"] != "dark" || zb["command"] != "/usr/local/bin/zipbox" {
-		t.Fatalf("cursor config %s", data)
+		t.Fatalf("windsurf config %s", data)
+	}
+
+	// Cursor became Grok Build: init no longer knows it and writes nothing.
+	if code := h.run("mcp", "init", "cursor"); code != 1 || !strings.Contains(h.err.String(), `unknown client "cursor" (claude, codex, windsurf)`) {
+		t.Fatalf("exit %d %s", code, h.err)
+	}
+	if _, err := os.Stat(filepath.Join(home, ".cursor")); !os.IsNotExist(err) {
+		t.Fatalf("~/.cursor written: %v", err)
 	}
 
 	codex := filepath.Join(home, ".codex", "config.toml")

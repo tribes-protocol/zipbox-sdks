@@ -152,6 +152,12 @@ module resolution point at.
 
 ## Release notes
 
+### 0.4.1 (2026-12-10)
+
+The CLI no longer has `zipbox mcp init cursor`: Cursor became Grok Build, and its MCP setup is
+not a target any more. `zipbox mcp init` keeps every other client; an MCP client registered
+earlier through Cursor's `cursor://` sign-in stays connected. No SDK API changes.
+
 ### 0.4.0 (2026-12-10)
 
 A new or resumed box answers as soon as its host serves it. Every SDK connects to a box at the

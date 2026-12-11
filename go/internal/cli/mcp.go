@@ -20,7 +20,7 @@ import (
 func (a *app) mcpCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "mcp",
-		Short: "Use the Zipbox MCP server from Claude, Codex, Cursor and other clients",
+		Short: "Use the Zipbox MCP server from Claude, Codex and other clients",
 	}
 	cmd.AddCommand(&cobra.Command{
 		Use:   "start",
@@ -37,10 +37,10 @@ func (a *app) mcpCommand() *cobra.Command {
 		},
 	})
 	cmd.AddCommand(&cobra.Command{
-		Use:       "init <claude|codex|cursor|windsurf>",
+		Use:       "init <claude|codex|windsurf>",
 		Short:     "Configure an MCP client to use Zipbox",
 		Args:      cobra.ExactArgs(1),
-		ValidArgs: []string{"claude", "codex", "cursor", "windsurf"},
+		ValidArgs: []string{"claude", "codex", "windsurf"},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return a.mcpInit(args[0])
 		},
@@ -107,12 +107,6 @@ func (a *app) mcpInit(client string) error {
 			return err
 		}
 		result = mcpInitResult{Client: client, Path: path}
-	case "cursor":
-		path := filepath.Join(home, ".cursor", "mcp.json")
-		if err := upsertJSONServer(path, a.stdioServer(exe)); err != nil {
-			return err
-		}
-		result = mcpInitResult{Client: client, Path: path}
 	case "windsurf":
 		path := filepath.Join(home, ".codeium", "windsurf", "mcp_config.json")
 		if err := upsertJSONServer(path, a.stdioServer(exe)); err != nil {
@@ -120,7 +114,7 @@ func (a *app) mcpInit(client string) error {
 		}
 		result = mcpInitResult{Client: client, Path: path}
 	default:
-		return fmt.Errorf("unknown client %q (claude, codex, cursor, windsurf)", client)
+		return fmt.Errorf("unknown client %q (claude, codex, windsurf)", client)
 	}
 	return a.emit(result, func() {
 		fmt.Fprintf(a.out, "Configured %s: %s\n", client, result.Path)

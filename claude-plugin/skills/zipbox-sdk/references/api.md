@@ -129,13 +129,13 @@ One account API key (`zb_…`) does everything the dashboard can do except mint 
 
 ## Which tool to pick
 
-| You are…                                          | Use                                                                                                        |
-| ------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| Writing an app or a script                        | An SDK: [TypeScript](https://zipbox.ai/docs/sdk-ts.md), [Python](https://zipbox.ai/docs/sdk-python.md), [Go](https://zipbox.ai/docs/sdk-go.md), [Rust](https://zipbox.ai/docs/sdk-rust.md) |
-| At a terminal, or in CI                           | The [CLI](https://zipbox.ai/docs/cli.md)                                                                                       |
-| Working in Claude Code                            | The [Claude Code plugin](https://zipbox.ai/docs/integrations.md#claude-code): MCP, skill, a pane of your boxes                 |
-| Connecting Claude, Codex, Cursor or another agent | The [MCP server](https://zipbox.ai/docs/mcp.md); every harness is on [Integrations](https://zipbox.ai/docs/integrations.md)                        |
-| In a language without an SDK                      | [Plain HTTP](https://zipbox.ai/docs/http-api.md) - every route works with curl                                                 |
+| You are…                                  | Use                                                                                                        |
+| ----------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| Writing an app or a script                | An SDK: [TypeScript](https://zipbox.ai/docs/sdk-ts.md), [Python](https://zipbox.ai/docs/sdk-python.md), [Go](https://zipbox.ai/docs/sdk-go.md), [Rust](https://zipbox.ai/docs/sdk-rust.md) |
+| At a terminal, or in CI                   | The [CLI](https://zipbox.ai/docs/cli.md)                                                                                       |
+| Working in Claude Code                    | The [Claude Code plugin](https://zipbox.ai/docs/integrations.md#claude-code): MCP, skill, a pane of your boxes                 |
+| Connecting Claude, Codex or another agent | The [MCP server](https://zipbox.ai/docs/mcp.md); every harness is on [Integrations](https://zipbox.ai/docs/integrations.md)                        |
+| In a language without an SDK              | [Plain HTTP](https://zipbox.ai/docs/http-api.md) - every route works with curl                                                 |
 
 ## Machine entry points
 
@@ -154,7 +154,7 @@ Everything an agent or a tool needs to use Zipbox without reading HTML:
 
 ## Paste into AGENTS.md
 
-Drop this into your repository's `AGENTS.md` (or `CLAUDE.md`) so Claude Code, Codex or Cursor know the CLI exists and how it authenticates:
+Drop this into your repository's `AGENTS.md` (or `CLAUDE.md`) so Claude Code and Codex know the CLI exists and how it authenticates:
 
 ```markdown
 ## Zipbox
@@ -179,7 +179,7 @@ This project runs code on Zipbox boxes (long-lived Linux machines).
 | [Quickstart](https://zipbox.ai/docs/quickstart.md)              | A key, an install line and ten lines of code            |
 | [API keys](https://zipbox.ai/docs/api-keys.md)                  | What a key can do, and how to delete one                |
 | [Run commands](https://zipbox.ai/docs/commands.md)              | Exec, streaming, background jobs; then the other guides |
-| [MCP server](https://zipbox.ai/docs/mcp.md)                     | Let Claude, Codex or Cursor drive your boxes            |
+| [MCP server](https://zipbox.ai/docs/mcp.md)                     | Let Claude, Codex or any MCP client drive your boxes    |
 | [TypeScript SDK](https://zipbox.ai/docs/sdk-ts.md)              | Every method, in each client's own page                 |
 | [REST API](https://zipbox.ai/docs/http-api.md)                  | Every route, for languages without an SDK               |
 | [Coming from Daytona or E2B](https://zipbox.ai/docs/compare.md) | Where each capability you know lives here               |

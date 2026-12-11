@@ -4,7 +4,7 @@
 
 # Integrations
 
-Zipbox in Claude Code, Claude, Codex, Cursor and any other agent - what each one gets, how to set it up, what is missing and what it sends.
+Zipbox in Claude Code, Claude, Codex and any other agent - what each one gets, how to set it up, what is missing and what it sends.
 
 One account, every agent. Each integration below drives the same boxes your dashboard shows, with the same key, and a box keeps running when the agent that started work on it closes. Pick the harness you already use; you can use several at once.
 
@@ -15,7 +15,7 @@ One account, every agent. Each integration below drives the same boxes your dash
 | Claude Code (terminal, Desktop's Code tab) | The `zipbox` plugin                    | A pane of your boxes and their agent tasks, `/zipbox` commands, MCP tools, skill |
 | Claude (web, desktop, mobile)              | A custom connector                     | The [MCP tools](https://zipbox.ai/docs/mcp.md#tools)                                                 |
 | Codex                                      | The MCP server and the skill           | The MCP tools and the [skill](https://zipbox.ai/docs/skill.md)                                       |
-| Cursor, Windsurf, any stdio MCP client     | `zipbox mcp` from the [CLI](https://zipbox.ai/docs/cli.md) | The MCP tools, served locally                                                    |
+| Windsurf, any stdio MCP client             | `zipbox mcp` from the [CLI](https://zipbox.ai/docs/cli.md) | The MCP tools, served locally                                                    |
 | Any other agent                            | The skill, plus an SDK or the CLI      | Instructions the agent follows, and code it runs                                 |
 
 ## What every integration shares
@@ -101,7 +101,7 @@ npx skills add tribes-protocol/zipbox-sdks --skill zipbox-sdk
 
 To use a key instead of OAuth, `zipbox mcp init codex` writes the server into `~/.codex/config.toml` with `bearer_token_env_var = "ZIPBOX_API_KEY"`.
 
-## Cursor, Windsurf and stdio clients
+## Windsurf and stdio clients
 
 The [CLI](https://zipbox.ai/docs/cli.md) serves the same tools over stdio with its own key:
 
@@ -109,10 +109,10 @@ The [CLI](https://zipbox.ai/docs/cli.md) serves the same tools over stdio with i
 # sign in once
 zipbox login
 # write the client's MCP config
-zipbox mcp init cursor
+zipbox mcp init windsurf
 ```
 
-`zipbox mcp init windsurf` does the same for Windsurf, and `zipbox mcp config` prints a JSON snippet for any other client.
+`zipbox mcp config` prints a JSON snippet for any other client.
 
 ## Any other agent
 
@@ -128,21 +128,21 @@ An agent that reads `AGENTS.md` instead can take the snippet on the [Overview](h
 
 ✓ works, partial works with the limits under the table, - not available.
 
-| Feature                                          | Claude Code plugin | Claude connector | Codex | Cursor and stdio | Skill + SDK/CLI |
-| ------------------------------------------------ | ------------------ | ---------------- | ----- | ---------------- | --------------- |
-| Create, pause, resume and delete boxes           | ✓                  | ✓                | ✓     | ✓                | ✓               |
-| Run commands, background commands                | ✓                  | ✓                | ✓     | ✓                | ✓               |
-| Read, write and move files                       | ✓                  | ✓                | ✓     | ✓                | ✓               |
-| Public previews                                  | ✓                  | ✓                | ✓     | ✓                | ✓               |
-| Desktop screenshot                               | ✓                  | ✓                | ✓     | ✓                | ✓               |
-| Docs search                                      | ✓                  | ✓                | ✓     | ✓                | -               |
-| List a box's agent sessions and their state      | ✓                  | -                | -     | -                | -               |
-| Start, cancel and resume an agent task           | ✓                  | -                | -     | -                | -               |
-| Follow a task: its history and new replies       | partial            | -                | -     | -                | -               |
-| Send a prompt to a running task                  | ✓                  | -                | -     | -                | -               |
-| Replies token by token                           | -                  | -                | -     | -                | -               |
-| Approvals and questions in the harness's dialogs | -                  | -                | -     | -                | -               |
-| Follow a session started in the box's terminal   | -                  | -                | -     | -                | -               |
+| Feature                                          | Claude Code plugin | Claude connector | Codex | Windsurf and stdio | Skill + SDK/CLI |
+| ------------------------------------------------ | ------------------ | ---------------- | ----- | ------------------ | --------------- |
+| Create, pause, resume and delete boxes           | ✓                  | ✓                | ✓     | ✓                  | ✓               |
+| Run commands, background commands                | ✓                  | ✓                | ✓     | ✓                  | ✓               |
+| Read, write and move files                       | ✓                  | ✓                | ✓     | ✓                  | ✓               |
+| Public previews                                  | ✓                  | ✓                | ✓     | ✓                  | ✓               |
+| Desktop screenshot                               | ✓                  | ✓                | ✓     | ✓                  | ✓               |
+| Docs search                                      | ✓                  | ✓                | ✓     | ✓                  | -               |
+| List a box's agent sessions and their state      | ✓                  | -                | -     | -                  | -               |
+| Start, cancel and resume an agent task           | ✓                  | -                | -     | -                  | -               |
+| Follow a task: its history and new replies       | partial            | -                | -     | -                  | -               |
+| Send a prompt to a running task                  | ✓                  | -                | -     | -                  | -               |
+| Replies token by token                           | -                  | -                | -     | -                  | -               |
+| Approvals and questions in the harness's dialogs | -                  | -                | -     | -                  | -               |
+| Follow a session started in the box's terminal   | -                  | -                | -     | -                  | -               |
 
 What is missing, and why:
 

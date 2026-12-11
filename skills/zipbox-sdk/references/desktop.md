@@ -50,7 +50,7 @@ The desktop must be running: open it from the dashboard, or start the browser on
 
 ## From an MCP client
 
-The [MCP server](https://zipbox.ai/docs/mcp.md) has a `desktop_screenshot` tool. Claude, Codex or Cursor call it with the box id and get the image back, so an agent can check what a web app looks like after it changes the code.
+The [MCP server](https://zipbox.ai/docs/mcp.md) has a `desktop_screenshot` tool. Claude or Codex call it with the box id and get the image back, so an agent can check what a web app looks like after it changes the code.
 
 ## Drive it
 

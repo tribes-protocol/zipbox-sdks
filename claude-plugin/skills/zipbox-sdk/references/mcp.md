@@ -4,7 +4,7 @@
 
 # MCP server
 
-Connect Claude, Codex, Cursor or any MCP client to your boxes - the hosted server at mcp.zipbox.ai, stdio via the CLI, and every tool.
+Connect Claude, Codex or any MCP client to your boxes - the hosted server at mcp.zipbox.ai, stdio via the CLI, and every tool.
 
 Zipbox runs one hosted MCP server, `https://mcp.zipbox.ai` (streamable HTTP, with an SSE fallback). Any MCP client can connect with **OAuth** - sign in to Zipbox and approve the app - or with a **bearer API key**. Clients that only speak stdio use `zipbox mcp start` from the [CLI](https://zipbox.ai/docs/cli.md), which serves exactly the same tools.
 
@@ -35,10 +35,10 @@ url = "https://mcp.zipbox.ai"
 bearer_token_env_var = "ZIPBOX_API_KEY"
 ```
 
-## Connect Cursor, Windsurf or any stdio client
+## Connect Windsurf or any stdio client
 
 ```sh
-zipbox mcp init cursor     # writes the client's MCP config
+zipbox mcp init windsurf   # writes the client's MCP config
 zipbox mcp config          # prints a JSON snippet for any other client
 zipbox mcp start           # what the config runs: the same tools over stdio
 ```

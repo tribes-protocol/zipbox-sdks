@@ -134,11 +134,11 @@ zipbox private on demo
 
 ## MCP
 
-| Command                    | Does                                                               |
-| -------------------------- | ------------------------------------------------------------------ |
-| `zipbox mcp start`         | Serve the Zipbox MCP tools over stdio, with the CLI's key          |
-| `zipbox mcp init <client>` | Write the MCP config for `cursor`, `windsurf`, `claude` or `codex` |
-| `zipbox mcp config`        | Print a JSON config snippet for any other client                   |
+| Command                    | Does                                                      |
+| -------------------------- | --------------------------------------------------------- |
+| `zipbox mcp start`         | Serve the Zipbox MCP tools over stdio, with the CLI's key |
+| `zipbox mcp init <client>` | Write the MCP config for `windsurf`, `claude` or `codex`  |
+| `zipbox mcp config`        | Print a JSON config snippet for any other client          |
 
 ## Docs from the terminal
 

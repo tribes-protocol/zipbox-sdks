@@ -142,7 +142,7 @@ Commands: `login [--with-key]`, `logout`, `whoami`,
 aliases of `pause` and `resume`), `fork`, `exec`, `run`,
 `files {ls,cat,put,get,rm,mkdir,mv}`, `shell`, `ssh`, `preview` (`preview rm`),
 `tailscale {connect,status,disconnect}`, `private {on,off}`,
-`logs`, `docs [slug]`, `mcp {start,init <claude|codex|cursor|windsurf>,config}`.
+`logs`, `docs [slug]`, `mcp {start,init <claude|codex|windsurf>,config}`.
 `--json` works on every command. `ZIPBOX_API_KEY` overrides the saved login, for CI.
 
 `zipbox mcp start` serves the Zipbox MCP tools over stdio by bridging to the hosted
