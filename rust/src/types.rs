@@ -784,9 +784,10 @@ pub(crate) struct FileListing {
 /// A public URL serving a port on the box.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct Preview {
-    /// `https://<label>.<box host>`.
+    /// `https://<label>--<name>.zbox.sh` on a public box, `https://<label>.<name>.zbox.sh`
+    /// on a private one.
     pub url: String,
-    /// The label (the leftmost DNS label of the URL).
+    /// The label the preview was created with.
     pub label: String,
 }
 

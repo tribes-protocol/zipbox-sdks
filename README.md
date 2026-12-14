@@ -159,6 +159,21 @@ module resolution point at.
 
 ## Release notes
 
+### 0.6.0 (2026-12-14)
+
+A preview on a public box is a platform name, `https://<label>--<name>.zbox.sh` (was
+`https://<label>.<name>.zbox.sh`), and is ready in seconds: its host already holds the
+certificate for the whole domain, so none is ordered. `preview.create` runs
+`tribes-caddy add … --no-wait --preview` and returns the URL the box answers with.
+
+- A private box is unchanged: `https://<label>.<name>.zbox.sh` with its own certificate, on
+  your tailnet only.
+- A box running an older ZipOS keeps the old form until it restarts; the SDKs return
+  whichever URL the box serves.
+- `preview.remove` takes a label or a full host (any name with a dot), so a URL host from
+  `create` works on both forms. No method signatures change.
+- The Claude Code plugin's `/zipbox preview` (plugin 0.2.3) prints the same URL.
+
 ### 0.5.0 (2026-12-11)
 
 `delete` returns once the box is gone and its name is free. The API now answers a delete on

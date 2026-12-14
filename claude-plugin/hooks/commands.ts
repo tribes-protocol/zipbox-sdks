@@ -152,7 +152,7 @@ async function onBox($: EngineInterface, action: string, rest: string[]): Promis
       const apex = new URL(await boxOrigin($, box.id)).hostname.replace(/^box(?:--|\.)/, '')
       const host = `p${port}.${apex}`
       const ran = await exec($, box.id, {
-        argv: ['tribes-caddy', 'add', host, `127.0.0.1:${port}`, '--no-wait']
+        argv: ['tribes-caddy', 'add', host, `127.0.0.1:${port}`, '--no-wait', '--preview']
       })
       if (ran.exitCode === 75) {
         try {
@@ -162,7 +162,7 @@ async function onBox($: EngineInterface, action: string, rest: string[]): Promis
             Number.isFinite(pending.retryAfterMs) &&
             pending.retryAfterMs >= 0
           ) {
-            return `Custom HTTPS is pending. Retry /zipbox preview ${port} after ${Math.ceil(pending.retryAfterMs / 1000)} seconds; this resumes the same publication.`
+            return `The preview is pending. Retry /zipbox preview ${port} after ${Math.ceil(pending.retryAfterMs / 1000)} seconds; this resumes the same publication.`
           }
         } catch {
           /* A malformed pending result is not readiness. */
@@ -170,7 +170,10 @@ async function onBox($: EngineInterface, action: string, rest: string[]): Promis
         return 'The box returned an invalid preview status; the port is not ready.'
       }
       if (ran.exitCode !== 0) return ran.stderr.trim() || 'The box did not publish the port.'
-      return `https://${host} (public: anyone with the link reaches port ${port})`
+      // The box names the URL it serves the preview at (`<label>--<name>` on a public
+      // box); one that names none (an older box, or a private one) serves `host`.
+      const url = readyPreviewUrl(ran.stdout) ?? `https://${host}`
+      return `${url} (public: anyone with the link reaches port ${port})`
     }
     case 'screenshot': {
       const box = await pickBox($)
@@ -186,6 +189,27 @@ async function onBox($: EngineInterface, action: string, rest: string[]): Promis
     }
   }
   return HELP
+}
+
+// The URL a box reports for a ready preview on its last stdout line,
+// `{"status":"ready","url":"https://…"}`; null when it reports none.
+function readyPreviewUrl(stdout: string): string | null {
+  const last = stdout
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0)
+    .at(-1)
+  if (last === undefined) return null
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(last)
+  } catch {
+    return null
+  }
+  if (typeof parsed !== 'object' || parsed === null || !('status' in parsed) || !('url' in parsed))
+    return null
+  const { status, url } = parsed
+  return status === 'ready' && typeof url === 'string' && url.startsWith('https://') ? url : null
 }
 
 // The SDKs' screenshot: the box's newest X display through ffmpeg, as base64.

@@ -631,8 +631,70 @@ def test_preview_pending_beyond30_seconds_uses_same_operation(
     with pytest.raises(StopIteration) as completed:
         op.send(None)
     assert completed.value.value.url == "https://web.demo.zbox.sh"
-    assert (
-        calls
-        == [{"argv": ["tribes-caddy", "add", "web.demo.zbox.sh", "127.0.0.1:4000", "--no-wait"]}]
-        * 17
+    argv = ["tribes-caddy", "add", "web.demo.zbox.sh", "127.0.0.1:4000", "--no-wait", "--preview"]
+    assert calls == [{"argv": argv}] * 17
+
+
+def _preview_core(
+    monkeypatch: pytest.MonkeyPatch, stdout: str, calls: list[dict[str, Any]]
+) -> Core:
+    core = Core(resolve_config("key", "https://api.test", 0))
+    core._targets["box"] = BoxTarget("https://box--demo.zbox.sh", "bt")
+
+    def execute(_box: str, body: dict[str, Any]) -> Any:
+        calls.append(body)
+        if False:
+            yield None
+        return ExecResult(id="p", exit_code=0, stdout=stdout, stderr="")
+
+    monkeypatch.setattr(core, "exec", execute)
+    return core
+
+
+def test_preview_returns_the_platform_url_the_box_reports(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls: list[dict[str, Any]] = []
+    ready = json.dumps({"status": "ready", "url": "https://web--demo.zbox.sh"})
+    core = _preview_core(
+        monkeypatch, f"added web--demo.zbox.sh -> 127.0.0.1:3000\n{ready}\n", calls
     )
+    with pytest.raises(StopIteration) as completed:
+        core.preview("box", 3000, "web").send(None)
+    assert completed.value.value.url == "https://web--demo.zbox.sh"
+    assert calls == [
+        {
+            "argv": [
+                "tribes-caddy",
+                "add",
+                "web.demo.zbox.sh",
+                "127.0.0.1:3000",
+                "--no-wait",
+                "--preview",
+            ]
+        }
+    ]
+
+
+def test_preview_without_a_reported_url_is_served_at_the_host_it_was_given(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls: list[dict[str, Any]] = []
+    core = _preview_core(monkeypatch, "added web.demo.zbox.sh -> 127.0.0.1:3000\n", calls)
+    with pytest.raises(StopIteration) as completed:
+        core.preview("box", 3000, "web").send(None)
+    assert completed.value.value.url == "https://web.demo.zbox.sh"
+
+
+@pytest.mark.parametrize(
+    ("label", "host"),
+    [("web", "web.demo.zbox.sh"), ("web--demo.zbox.sh", "web--demo.zbox.sh")],
+)
+def test_unpreview_removes_by_label_or_full_platform_host(
+    monkeypatch: pytest.MonkeyPatch, label: str, host: str
+) -> None:
+    calls: list[dict[str, Any]] = []
+    core = _preview_core(monkeypatch, "", calls)
+    with pytest.raises(StopIteration):
+        core.unpreview("box", label).send(None)
+    assert calls == [{"argv": ["tribes-caddy", "rm", host, "--preview"]}]

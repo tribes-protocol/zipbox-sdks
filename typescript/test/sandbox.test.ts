@@ -48,8 +48,57 @@ it.each([
   })
   await box.preview.remove('web')
   expect(commands).toEqual([
-    JSON.stringify({ argv: ['tribes-caddy', 'add', `web.${apex}`, '127.0.0.1:3000', '--no-wait'] }),
-    JSON.stringify({ argv: ['tribes-caddy', 'rm', `web.${apex}`] })
+    JSON.stringify({
+      argv: ['tribes-caddy', 'add', `web.${apex}`, '127.0.0.1:3000', '--no-wait', '--preview']
+    }),
+    JSON.stringify({ argv: ['tribes-caddy', 'rm', `web.${apex}`, '--preview'] })
+  ])
+})
+
+// A box that serves the preview at its platform name says so on its last stdout line;
+// the SDK returns that URL, and removes by the full platform host unchanged.
+it('returns the platform URL the box reports and removes it by its full host', async () => {
+  const commands: unknown[] = []
+  const client = new Zipbox({
+    apiKey: 'zb_test',
+    baseUrl: 'https://api.test',
+    fetch: (url, init) => {
+      if (url === 'https://api.test/sandbox/sbx_1') {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              id: 'sbx_1',
+              status: 'running',
+              ready: true,
+              baseUrl: 'https://box--demo.zbox.sh',
+              boxToken: 'bt_test'
+            })
+          )
+        )
+      }
+      commands.push(init?.body)
+      const ready = JSON.stringify({ status: 'ready', url: 'https://web--demo.zbox.sh' })
+      return Promise.resolve(
+        new Response(
+          'event: start\ndata: {"id":"cmd_p"}\n\n' +
+            `event: stdout\ndata: ${JSON.stringify({ data: `added web--demo.zbox.sh -> 127.0.0.1:3000\n${ready}\n` })}\n\n` +
+            'event: exit\ndata: {"state":"exited","exitCode":0}\n\n',
+          { headers: { 'content-type': 'text/event-stream' } }
+        )
+      )
+    }
+  })
+  const box = client.sandbox('sbx_1')
+  expect(await box.preview.create(3000, { label: 'web' })).toEqual({
+    url: 'https://web--demo.zbox.sh',
+    label: 'web'
+  })
+  await box.preview.remove('web--demo.zbox.sh')
+  expect(commands).toEqual([
+    JSON.stringify({
+      argv: ['tribes-caddy', 'add', 'web.demo.zbox.sh', '127.0.0.1:3000', '--no-wait', '--preview']
+    }),
+    JSON.stringify({ argv: ['tribes-caddy', 'rm', 'web--demo.zbox.sh', '--preview'] })
   ])
 })
 
@@ -76,7 +125,14 @@ it('keeps preview pending beyond30 seconds and honors Retry-After without return
           )
         expect(init?.body).toBe(
           JSON.stringify({
-            argv: ['tribes-caddy', 'add', 'web.demo.zbox.sh', '127.0.0.1:4000', '--no-wait']
+            argv: [
+              'tribes-caddy',
+              'add',
+              'web.demo.zbox.sh',
+              '127.0.0.1:4000',
+              '--no-wait',
+              '--preview'
+            ]
           })
         )
         const pending = ++executions <= 16

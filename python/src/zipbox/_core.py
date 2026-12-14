@@ -53,7 +53,7 @@ from zipbox._models import (
 )
 from zipbox._sse import SseMessage, SseParser
 
-VERSION = "0.5.0"
+VERSION = "0.6.0"
 DEFAULT_API_URL = "https://api.tribes.xyz"
 WORKSPACE = "/root/workspace"
 _USER_AGENT = f"zipbox-python/{VERSION}"
@@ -340,6 +340,22 @@ def private_unreachable_message(name: str) -> str:
         f"{name} is private: it can only be reached from devices on your tailnet. "
         "Turn on Tailscale on this device (https://tailscale.com/download)."
     )
+
+
+def _ready_preview_url(stdout: str) -> str | None:
+    """The URL a box reports for a ready preview on its last stdout line,
+    ``{"status":"ready","url":"https://…"}``; None when it reports none."""
+    lines = [line.strip() for line in stdout.splitlines() if line.strip()]
+    if not lines:
+        return None
+    try:
+        parsed = json.loads(lines[-1])
+    except ValueError:
+        return None
+    if not isinstance(parsed, dict) or parsed.get("status") != "ready":
+        return None
+    url = parsed.get("url")
+    return url if isinstance(url, str) and url.startswith("https://") else None
 
 
 def resolve_path(path: str) -> str:
@@ -1597,7 +1613,8 @@ class Core:
     # ------------------------------------------------------------------- extras
 
     def preview(self, sandbox_id: str, port: int, label: str | None) -> Op[Preview]:
-        """Publish ``port`` at ``https://<label>.<box host>`` via tribes-caddy."""
+        """Publish ``port`` via tribes-caddy: at ``https://<label>--<name>.zbox.sh`` on a
+        public box, ``https://<label>.<name>.zbox.sh`` on a private one."""
         target = yield from self.target(sandbox_id)
         chosen = label or f"p{port}"
         host = f"{chosen}.{target.host}"
@@ -1607,10 +1624,15 @@ class Core:
             try:
                 result = yield from self.exec(
                     sandbox_id,
-                    exec_body(["tribes-caddy", "add", host, f"127.0.0.1:{port}", "--no-wait"]),
+                    exec_body(
+                        ["tribes-caddy", "add", host, f"127.0.0.1:{port}", "--no-wait", "--preview"]
+                    ),
                 )
                 if result.exit_code == 0:
-                    break
+                    # The box names the URL it serves the preview at; one that names
+                    # none (an older guest, or a private box) serves the host it was given.
+                    url = _ready_preview_url(result.stdout) or f"https://{host}"
+                    return Preview(url=url, label=chosen)
                 if result.exit_code != 75:
                     raise ZipboxError(
                         "conflict",
@@ -1636,13 +1658,17 @@ class Core:
                     raise
                 retry_after = (error.retry_after_ms or 0) / 1000
             yield Sleep(max(backoff.next(), retry_after))
-        return Preview(url=f"https://{host}", label=chosen)
 
     def unpreview(self, sandbox_id: str, label: str) -> Op[None]:
         """Remove a preview by label (or full host) via tribes-caddy rm."""
-        target = yield from self.target(sandbox_id)
-        host = label if label.endswith(f".{target.host}") else f"{label}.{target.host}"
-        result = yield from self.exec(sandbox_id, exec_body(["tribes-caddy", "rm", host]))
+        if "." in label:
+            host = label
+        else:
+            target = yield from self.target(sandbox_id)
+            host = f"{label}.{target.host}"
+        result = yield from self.exec(
+            sandbox_id, exec_body(["tribes-caddy", "rm", host, "--preview"])
+        )
         if result.exit_code != 0:
             raise ZipboxError(
                 "conflict", f"tribes-caddy rm failed: {(result.stderr or result.stdout).strip()}"

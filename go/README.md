@@ -66,7 +66,8 @@ A runnable version is in [`../examples/go/quickstart`](../examples/go/quickstart
 - `box.Pty`: `Create`, `Attach` (`PtyOptions{Cols, Rows, ClientLabel}`) → an
   `io.ReadWriter` with `Resize`, `Takeover`, `Detach`, `Close` and `ExitCode`. A dropped socket reconnects by itself (exponential backoff, no
   attempt limit) and re-attaches the same session.
-- `box.Preview`: `Create(port, label)` → `https://<label>.<box host>`, `Remove(label)`
+- `box.Preview`: `Create(port, label)` → `https://<label>--<name>.zbox.sh` (a private box:
+  `https://<label>.<name>.zbox.sh`), `Remove(label)`
   (a label or the full host).
   Previews are public unless the box is private.
 - `box.Tailscale`: `Status` (nil when the box never joined a tailnet), `Connect(authKey)`,

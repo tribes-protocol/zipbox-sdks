@@ -6,18 +6,23 @@
 
 Give any port on a box an HTTPS URL - preview(port), the URL shape, who can open it, remove.
 
-A preview is an HTTPS URL for a port on your box. Start a dev server on port 4000, call `preview.create(4000)`, and receive `https://<label>.<name>.zbox.sh` once its HTTPS certificate is installed and usable.
+A preview is an HTTPS URL for a port on your box. Start a dev server on port 4000, call `preview.create(4000)`, and receive `https://p4000--<name>.zbox.sh`, usually within a few seconds.
 
 ## Create a preview
 
-`create(port, { label })` runs the box's own `tribes-caddy add <label>.<box host> 127.0.0.1:<port> --no-wait` and returns the URL. The label defaults to `p<port>`. DNS for every name under the box's own already exists. The first preview requests the box's custom wildcard certificate from the control plane. The call succeeds only after that certificate is installed and HTTPS is usable. Later previews reuse the wildcard. Certificate issuance retries transient failures with backoff; it does not block boot or the box's terminal, IDE, or desktop. SDKs repeat publication attempts while TLS is pending, honoring the requested delay with exponential capped jitter and no attempt ceiling. A pending attempt returns no ready URL; retrying the same label resumes the same desired route. Ports 3000 and 3001 are reserved for the platform IDE and desktop.
+`create(port, { label })` runs the box's own `tribes-caddy add <label>.<box host> 127.0.0.1:<port> --no-wait --preview` and returns the URL the box answers with. The label defaults to `p<port>`.
+
+- **A public box** serves the preview at `https://<label>--<name>.zbox.sh`, one label under `zbox.sh`, like the box's terminal (`box--<name>`). Its host already holds a certificate for that whole domain, so no certificate is ordered. The control plane publishes the name's DNS record, pointed at the box's host, and the call returns once public DNS answers it: Cloudflare takes about 5 seconds to serve a new name.
+- **A private box** serves it at `https://<label>.<name>.zbox.sh` with its own certificate, on your tailnet only. The first preview requests that certificate, and the call returns once it is installed and HTTPS works.
+
+While a preview is pending the SDKs repeat the same call, honoring the delay the box asks for, with capped exponential backoff, jitter and no attempt ceiling. A pending attempt returns no URL; repeating the same label resumes the same preview. Nothing here blocks boot or the box's terminal, IDE or desktop. Ports 3000 and 3001 are reserved for the platform IDE and desktop.
 
 #### TypeScript
 
 ```ts
 await box.execBackground('npx vite --port 4000 --host 127.0.0.1')
 const preview = await box.preview.create(4000, { label: 'web' })
-console.log(preview.url) // https://web.demo.zbox.sh
+console.log(preview.url) // https://web--demo.zbox.sh
 ```
 
 #### Python
@@ -25,7 +30,7 @@ console.log(preview.url) // https://web.demo.zbox.sh
 ```python
 box.exec_background("npx vite --port 4000 --host 127.0.0.1")
 preview = box.preview.create(4000, label="web")
-print(preview.url)  # https://web.demo.zbox.sh
+print(preview.url)  # https://web--demo.zbox.sh
 ```
 
 #### Go
@@ -55,21 +60,28 @@ zipbox preview $ID 4000 --label web
 ```sh
 curl -N -X POST "$BASE/exec" -H "Authorization: Bearer $BOX_TOKEN" \
   -d '{"argv":["tribes-caddy","add","web.demo.zbox.sh",
-    "127.0.0.1:4000","--no-wait"]}'
+    "127.0.0.1:4000","--no-wait","--preview"]}'
 # exit 75: pending JSON with retryAfterMs; retry this command after that delay.
-# exit0: installed, verified HTTPS at https://web.demo.zbox.sh
+# exit 0: the last line is {"status":"ready","url":"https://web--demo.zbox.sh"}
 ```
 
 ## URL shape
 
-`https://<label>.<box host>`, where the box host is the box's own name (`demo.zbox.sh`). The API transport uses `box--demo.zbox.sh`; that `box--` prefix is not part of the preview apex. Labels are DNS labels: lower case letters, digits and hyphens. Each label is one site; creating the same label again points it at the new port.
+- **Public box:** `https://<label>--<name>.zbox.sh` (`https://web--demo.zbox.sh`). It always uses the box's chosen name, including right after `create` returns while the box still answers on a temporary name.
+- **Private box:** `https://<label>.<name>.zbox.sh` (`https://web.demo.zbox.sh`).
+
+A box that has run without a restart since before platform previews serves the private form, with its own certificate, until its next restart. The SDKs return whichever URL the box serves.
+
+A label is one DNS label: lower case letters, digits and single hyphens, never `--`. `box`, `ide`, `vnc`, `tunnel`, `hs`, `derp`, `stun` and `xn` are reserved. On a public box `<label>--<name>` must fit in 63 characters; the default `p<port>` always does. Each label is one site; creating the same label again points it at the new port. A box holds up to 30 previews; one more is refused until you remove one.
+
+Your own sites under `<name>.zbox.sh` (`tribes-caddy add app.demo.zbox.sh …` without `--preview`) still use the box's own certificate, as before.
 
 ## Who can open a preview
 
 A preview has no sign-in in front of it, so who can open it is decided by the box:
 
 - **A public box:** anyone with the URL. That matches how sites you serve from the box with `tribes-caddy` have always worked. Don't preview something you would not put on the internet.
-- **A [private box](https://zipbox.ai/docs/tailscale.md):** only devices on your tailnet. The URL is the same; its DNS points at the box's tailnet address, and the box serves it with its own certificate. Off your tailnet it does not answer.
+- **A [private box](https://zipbox.ai/docs/tailscale.md):** only devices on your tailnet. Its DNS points at the box's tailnet address, and the box serves it with its own certificate. Off your tailnet it does not answer. A public preview stops answering the moment the box goes private.
 
 Signed previews are not in this version ([Errors and limits](https://zipbox.ai/docs/errors.md#out-of-v1)).
 
@@ -111,7 +123,7 @@ zipbox preview rm $ID web
 
 ```sh
 curl -N -X POST "$BASE/exec" -H "Authorization: Bearer $BOX_TOKEN" \
-  -d '{"argv":["tribes-caddy","rm","web.demo.zbox.sh"]}'
+  -d '{"argv":["tribes-caddy","rm","web.demo.zbox.sh","--preview"]}'
 ```
 
-`tribes-caddy list` (via `exec`) shows every site the box serves. A Caddy reload drops open websockets for about a second, including PTYs; they reconnect by themselves.
+Removing a preview deletes its DNS record too. Deleting the box removes all of them. `tribes-caddy list` (via `exec`) shows every site the box serves. A Caddy reload drops open websockets for about a second, including PTYs; they reconnect by themselves.

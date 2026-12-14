@@ -394,8 +394,9 @@ pub struct Previews {
 }
 
 impl Previews {
-    /// Serves `127.0.0.1:<port>` on the box at `https://<label>.<box host>`.
-    /// Default label: `p<port>`.
+    /// Serves `127.0.0.1:<port>` on the box: at `https://<label>--<name>.zbox.sh` on a
+    /// public box, `https://<label>.<name>.zbox.sh` on a private one. Default label:
+    /// `p<port>`.
     pub async fn create(&self, port: u16, label: Option<&str>) -> Result<Preview> {
         let label = label
             .map(str::to_string)
@@ -414,12 +415,17 @@ impl Previews {
                     host.clone(),
                     format!("127.0.0.1:{port}"),
                     "--no-wait".into(),
+                    "--preview".into(),
                 ])
                 .await
             {
                 Ok(out) => {
                     if out.exit_code == Some(0) {
-                        break;
+                        // The box names the URL it serves the preview at; one that names
+                        // none (an older guest, or a private box) serves the host it was given.
+                        let url = ready_preview_url(&out.stdout)
+                            .unwrap_or_else(|| format!("https://{host}"));
+                        return Ok(Preview { url, label });
                     }
                     if out.exit_code != Some(75) {
                         check_ok(&out, "tribes-caddy add")?;
@@ -448,26 +454,43 @@ impl Previews {
             };
             tokio::time::sleep(retry_after.max(backoff.next_delay())).await;
         }
-        Ok(Preview {
-            url: format!("https://{host}"),
-            label,
-        })
     }
 
     /// Stops serving a preview, by its label (or full host).
     pub async fn remove(&self, label: &str) -> Result<()> {
-        let box_host = self.sandbox.box_host().await?;
-        let host = if label.ends_with(&format!(".{box_host}")) {
+        let host = if label.contains('.') {
             label.to_string()
         } else {
-            format!("{label}.{box_host}")
+            format!("{label}.{}", self.sandbox.box_host().await?)
         };
         let out = self
             .sandbox
-            .exec_argv(vec!["tribes-caddy".into(), "rm".into(), host])
+            .exec_argv(vec![
+                "tribes-caddy".into(),
+                "rm".into(),
+                host,
+                "--preview".into(),
+            ])
             .await?;
         check_ok(&out, "tribes-caddy rm")
     }
+}
+
+/// The URL a box reports for a ready preview on its last stdout line,
+/// `{"status":"ready","url":"https://…"}`; `None` when it reports none.
+fn ready_preview_url(stdout: &str) -> Option<String> {
+    let last = stdout
+        .lines()
+        .map(str::trim)
+        .rfind(|line| !line.is_empty())?;
+    let parsed: serde_json::Value = serde_json::from_str(last).ok()?;
+    if parsed["status"] != "ready" {
+        return None;
+    }
+    parsed["url"]
+        .as_str()
+        .filter(|url| url.starts_with("https://"))
+        .map(str::to_string)
 }
 
 fn check_ok(out: &ExecResult, what: &str) -> Result<()> {
@@ -614,7 +637,7 @@ pub(crate) async fn collect(
 
 #[cfg(test)]
 mod tests {
-    use super::SCREENSHOT_COMMAND;
+    use super::{ready_preview_url, SCREENSHOT_COMMAND};
     use crate::client::{BoxAccess, Zipbox};
 
     #[tokio::test]
@@ -646,6 +669,31 @@ mod tests {
                 origin
             );
         }
+    }
+
+    #[test]
+    fn ready_preview_url_reads_only_a_ready_https_url_on_the_last_line() {
+        let ready = r#"{"status":"ready","url":"https://web--demo.zbox.sh"}"#;
+        assert_eq!(
+            ready_preview_url(&format!(
+                "added web--demo.zbox.sh -> 127.0.0.1:3000\n{ready}\n\n"
+            )),
+            Some("https://web--demo.zbox.sh".to_string())
+        );
+        assert_eq!(
+            ready_preview_url("added web.demo.zbox.sh -> 127.0.0.1:3000\n"),
+            None
+        );
+        assert_eq!(ready_preview_url(""), None);
+        assert_eq!(
+            ready_preview_url(r#"{"status":"pending","url":"https://web--demo.zbox.sh"}"#),
+            None
+        );
+        assert_eq!(
+            ready_preview_url(r#"{"status":"ready","url":"http://web--demo.zbox.sh"}"#),
+            None
+        );
+        assert_eq!(ready_preview_url(&format!("{ready}\nadded")), None);
     }
 
     #[test]

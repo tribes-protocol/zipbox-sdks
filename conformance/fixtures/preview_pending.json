@@ -48,7 +48,14 @@
           "authorization": "Bearer bt_test_token"
         },
         "body": {
-          "argv": ["tribes-caddy", "add", "web.{{HOST}}", "127.0.0.1:3000", "--no-wait"]
+          "argv": [
+            "tribes-caddy",
+            "add",
+            "web.{{HOST}}",
+            "127.0.0.1:3000",
+            "--no-wait",
+            "--preview"
+          ]
         }
       },
       "response": {
@@ -67,7 +74,14 @@
           "authorization": "Bearer bt_test_token"
         },
         "body": {
-          "argv": ["tribes-caddy", "add", "web.{{HOST}}", "127.0.0.1:3000", "--no-wait"]
+          "argv": [
+            "tribes-caddy",
+            "add",
+            "web.{{HOST}}",
+            "127.0.0.1:3000",
+            "--no-wait",
+            "--preview"
+          ]
         }
       },
       "response": {
@@ -86,7 +100,14 @@
           "authorization": "Bearer bt_test_token"
         },
         "body": {
-          "argv": ["tribes-caddy", "add", "web.{{HOST}}", "127.0.0.1:3000", "--no-wait"]
+          "argv": [
+            "tribes-caddy",
+            "add",
+            "web.{{HOST}}",
+            "127.0.0.1:3000",
+            "--no-wait",
+            "--preview"
+          ]
         }
       },
       "response": {
@@ -105,7 +126,14 @@
           "authorization": "Bearer bt_test_token"
         },
         "body": {
-          "argv": ["tribes-caddy", "add", "web.{{HOST}}", "127.0.0.1:3000", "--no-wait"]
+          "argv": [
+            "tribes-caddy",
+            "add",
+            "web.{{HOST}}",
+            "127.0.0.1:3000",
+            "--no-wait",
+            "--preview"
+          ]
         }
       },
       "response": {
@@ -124,7 +152,14 @@
           "authorization": "Bearer bt_test_token"
         },
         "body": {
-          "argv": ["tribes-caddy", "add", "web.{{HOST}}", "127.0.0.1:3000", "--no-wait"]
+          "argv": [
+            "tribes-caddy",
+            "add",
+            "web.{{HOST}}",
+            "127.0.0.1:3000",
+            "--no-wait",
+            "--preview"
+          ]
         }
       },
       "response": {
@@ -143,7 +178,14 @@
           "authorization": "Bearer bt_test_token"
         },
         "body": {
-          "argv": ["tribes-caddy", "add", "web.{{HOST}}", "127.0.0.1:3000", "--no-wait"]
+          "argv": [
+            "tribes-caddy",
+            "add",
+            "web.{{HOST}}",
+            "127.0.0.1:3000",
+            "--no-wait",
+            "--preview"
+          ]
         }
       },
       "response": {
@@ -162,7 +204,14 @@
           "authorization": "Bearer bt_test_token"
         },
         "body": {
-          "argv": ["tribes-caddy", "add", "web.{{HOST}}", "127.0.0.1:3000", "--no-wait"]
+          "argv": [
+            "tribes-caddy",
+            "add",
+            "web.{{HOST}}",
+            "127.0.0.1:3000",
+            "--no-wait",
+            "--preview"
+          ]
         }
       },
       "response": {
@@ -181,7 +230,14 @@
           "authorization": "Bearer bt_test_token"
         },
         "body": {
-          "argv": ["tribes-caddy", "add", "web.{{HOST}}", "127.0.0.1:3000", "--no-wait"]
+          "argv": [
+            "tribes-caddy",
+            "add",
+            "web.{{HOST}}",
+            "127.0.0.1:3000",
+            "--no-wait",
+            "--preview"
+          ]
         }
       },
       "response": {
@@ -200,7 +256,14 @@
           "authorization": "Bearer bt_test_token"
         },
         "body": {
-          "argv": ["tribes-caddy", "add", "web.{{HOST}}", "127.0.0.1:3000", "--no-wait"]
+          "argv": [
+            "tribes-caddy",
+            "add",
+            "web.{{HOST}}",
+            "127.0.0.1:3000",
+            "--no-wait",
+            "--preview"
+          ]
         }
       },
       "response": {

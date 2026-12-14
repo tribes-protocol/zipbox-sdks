@@ -17,7 +17,8 @@ type PreviewService struct {
 
 // Preview is a published port.
 type Preview struct {
-	// URL is the HTTPS address, e.g. https://web.demo.zbox.sh.
+	// URL is the HTTPS address: https://web--demo.zbox.sh on a public box,
+	// https://web.demo.zbox.sh on a private one.
 	URL string `json:"url"`
 	// Label is the subdomain label.
 	Label string `json:"label"`
@@ -25,9 +26,10 @@ type Preview struct {
 	Host string `json:"host"`
 }
 
-// Create publishes 127.0.0.1:port on the box at https://<label>.<box host>.
-// An empty label is "p<port>". On a public box anyone with the URL can reach
-// the port; on a private box, only devices on the owner's tailnet.
+// Create publishes 127.0.0.1:port on the box: at https://<label>--<name>.zbox.sh on
+// a public box, https://<label>.<name>.zbox.sh on a private one. An empty label is
+// "p<port>". On a public box anyone with the URL can reach the port; on a private
+// box, only devices on the owner's tailnet.
 func (s *PreviewService) Create(ctx context.Context, port int, label string) (*Preview, error) {
 	if label == "" {
 		label = "p" + strconv.Itoa(port)
@@ -39,7 +41,7 @@ func (s *PreviewService) Create(ctx context.Context, port int, label string) (*P
 	fqdn := label + "." + host
 	for attempt := 0; ; attempt++ {
 		retryAfter := time.Duration(0)
-		res, err := s.box.ExecArgv(ctx, []string{"tribes-caddy", "add", fqdn, "127.0.0.1:" + strconv.Itoa(port), "--no-wait"})
+		res, err := s.box.ExecArgv(ctx, []string{"tribes-caddy", "add", fqdn, "127.0.0.1:" + strconv.Itoa(port), "--no-wait", "--preview"})
 		if err != nil {
 			var zerr *Error
 			if !errors.As(err, &zerr) || !zerr.Retryable {
@@ -48,7 +50,12 @@ func (s *PreviewService) Create(ctx context.Context, port int, label string) (*P
 			retryAfter = zerr.RetryAfter
 		} else {
 			if res.ExitCode == 0 {
-				break
+				// The box names the URL it serves the preview at; one that names none
+				// (an older guest, or a private box) serves the host it was given.
+				if url := readyPreviewURL(res.Stdout); url != "" {
+					return &Preview{URL: url, Label: label, Host: strings.TrimPrefix(url, "https://")}, nil
+				}
+				return &Preview{URL: "https://" + fqdn, Label: label, Host: fqdn}, nil
 			}
 			if res.ExitCode != 75 {
 				return nil, newError(CodeConflict, "tribes-caddy add failed: "+strings.TrimSpace(res.Stderr+res.Stdout))
@@ -67,20 +74,33 @@ func (s *PreviewService) Create(ctx context.Context, port int, label string) (*P
 			return nil, err
 		}
 	}
-	return &Preview{URL: "https://" + fqdn, Label: label, Host: fqdn}, nil
+}
+
+// readyPreviewURL is the URL a box reports for a ready preview on its last stdout
+// line, {"status":"ready","url":"https://…"}; "" when it reports none.
+func readyPreviewURL(stdout string) string {
+	lines := strings.Split(strings.TrimSpace(stdout), "\n")
+	var ready struct {
+		Status string `json:"status"`
+		URL    string `json:"url"`
+	}
+	if json.Unmarshal([]byte(strings.TrimSpace(lines[len(lines)-1])), &ready) != nil || ready.Status != "ready" || !strings.HasPrefix(ready.URL, "https://") {
+		return ""
+	}
+	return ready.URL
 }
 
 // Remove unpublishes a preview by its label (or full host).
 func (s *PreviewService) Remove(ctx context.Context, label string) error {
-	host, err := s.box.host(ctx)
-	if err != nil {
-		return err
-	}
 	fqdn := label
-	if !strings.HasSuffix(label, "."+host) {
+	if !strings.Contains(label, ".") {
+		host, err := s.box.host(ctx)
+		if err != nil {
+			return err
+		}
 		fqdn = label + "." + host
 	}
-	res, err := s.box.ExecArgv(ctx, []string{"tribes-caddy", "rm", fqdn})
+	res, err := s.box.ExecArgv(ctx, []string{"tribes-caddy", "rm", fqdn, "--preview"})
 	if err != nil {
 		return err
 	}

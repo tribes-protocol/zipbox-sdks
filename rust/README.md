@@ -33,7 +33,7 @@ async fn main() -> zipbox::Result<()> {
 | Commands  | `sandbox.exec`, `exec_with`, `exec_stream` (`Stream` of events), `exec_background` → `Command` (`get`, `events(since)`, `wait`, `stdin`, `close_stdin`, `signal`), `run_code`, `run_code_with`          |
 | Files     | `sandbox.files().read / read_text / write / list / stat / mkdir / move_to / copy / delete / upload / download`                                                                                          |
 | Terminal  | `sandbox.pty().create(PtyOptions)` / `attach(session_id, PtyOptions)` → `Pty` (`Stream` of `PtyEvent`, `write`, `resize`, `takeover`, `detach`, `close`)                                                |
-| Previews  | `sandbox.preview().create(port, label)` → `https://<label>.<box host>`; `remove(label)`                                                                                                                 |
+| Previews  | `sandbox.preview().create(port, label)` → `https://<label>--<name>.zbox.sh` (private box: `https://<label>.<name>.zbox.sh`); `remove(label)`                                                            |
 | Other     | `sandbox.logs(LogOptions { since, lines, unit })`, `ssh_info`, `screenshot`; `zb.account().balance / usage / whoami`                                                                                    |
 | Tailscale | `sandbox.tailscale().status / connect(auth_key) / disconnect`; `sandbox.set_private(enabled)`; `CreateOptions { private: Some(true), .. }`                                                              |
 

@@ -53,7 +53,8 @@ test('/zipbox preview uses the custom apex of a platform transport host', async 
     'add',
     'p3000.dev.zbox.sh',
     '127.0.0.1:3000',
-    '--no-wait'
+    '--no-wait',
+    '--preview'
   ])
 })
 
@@ -75,8 +76,33 @@ test('/zipbox preview uses the custom apex of a private box own host', async ($,
     'add',
     'p3000.dev.zbox.sh',
     '127.0.0.1:3000',
-    '--no-wait'
+    '--no-wait',
+    '--preview'
   ])
+})
+
+// A public box serves the preview at its platform name and says so on its last line.
+test('/zipbox preview answers the platform URL the box reports', async ($, on) => {
+  const ready = JSON.stringify({ status: 'ready', url: 'https://p3000--dev.zbox.sh' })
+  fakeZipbox(on, {
+    boxOrigin: 'https://box--dev.zbox.sh',
+    box: (_method, path) =>
+      path === '/exec'
+        ? {
+            status: 200,
+            body: [
+              'id: 0-0\nevent: start\ndata: {"id":"cmd_1"}',
+              `id: 1-0\nevent: stdout\ndata: ${JSON.stringify({ data: `added p3000--dev.zbox.sh -> 127.0.0.1:3000\n${ready}\n` })}`,
+              'id: 1-0\nevent: exit\ndata: {"state":"exited","exitCode":0}'
+            ].join('\n\n')
+          }
+        : undefined
+  })
+  await start($)
+  await zipbox($, 'use dev')
+  expect((await zipbox($, 'preview 3000')).text).toBe(
+    'https://p3000--dev.zbox.sh (public: anyone with the link reaches port 3000)'
+  )
 })
 
 test('/zipbox save copies a box file into this folder', async ($, on) => {

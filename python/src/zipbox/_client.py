@@ -705,7 +705,8 @@ class Previews:
         self._sandbox_id = sandbox_id
 
     def create(self, port: int, label: str | None = None) -> Preview:
-        """Serve ``127.0.0.1:<port>`` at ``https://<label>.<box host>``. Public, no auth."""
+        """Serve ``127.0.0.1:<port>`` at ``https://<label>--<name>.zbox.sh`` (a private
+        box: ``https://<label>.<name>.zbox.sh``). Public, no auth."""
         return self._client._run(self._client._core.preview(self._sandbox_id, port, label))
 
     def remove(self, label: str) -> None:

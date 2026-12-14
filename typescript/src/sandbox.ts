@@ -384,8 +384,9 @@ export class Preview {
   ) {}
 
   /**
-   * Publish `127.0.0.1:<port>` at `https://<label>.<box host>`. Public: anyone
-   * with the URL reaches it.
+   * Publish `127.0.0.1:<port>`: at `https://<label>--<name>.zbox.sh` on a public box,
+   * `https://<label>.<name>.zbox.sh` on a private one. Public: anyone with the URL
+   * reaches it.
    */
   async create(port: number, options: PreviewOptions = {}): Promise<PreviewLink> {
     const label = options.label ?? `p${port}`
@@ -395,10 +396,14 @@ export class Preview {
       let retryAfterMs = 0
       try {
         const result = await this.box.exec(
-          ['tribes-caddy', 'add', host, `127.0.0.1:${port}`, '--no-wait'],
+          ['tribes-caddy', 'add', host, `127.0.0.1:${port}`, '--no-wait', '--preview'],
           options
         )
-        if (result.exitCode === 0) break
+        // The box names the URL it serves the preview at; a box that names none
+        // (an older guest, or a private box) serves it at the host it was given.
+        if (result.exitCode === 0) {
+          return { url: readyPreviewUrl(result.stdout) ?? `https://${host}`, label }
+        }
         if (result.exitCode !== 75)
           throw new ZipboxError({
             code: 'conflict',
@@ -431,18 +436,39 @@ export class Preview {
         retryAfterMs = error.retryAfterMs ?? 0
       }
       // This operation is idempotent by hostname. A lost response can be retried;
-      // only installed, verified TLS exits0. Pending never resets the ladder.
+      // only a preview the box serves exits 0. Pending never resets the ladder.
       await sleep(Math.max(retryAfterMs, retryDelay(this.ctx, attempt++)), options.signal)
     }
-    return { url: `https://${host}`, label }
   }
 
   /** Remove a preview by its label (or full host). */
   async remove(label: string, options: CallOptions = {}): Promise<void> {
-    const boxHost = await this.box.host(options)
-    const host = label.endsWith(`.${boxHost}`) ? label : `${label}.${boxHost}`
-    await this.box.run(['tribes-caddy', 'rm', host], 'preview removal', options)
+    const host = label.includes('.') ? label : `${label}.${await this.box.host(options)}`
+    await this.box.run(['tribes-caddy', 'rm', host, '--preview'], 'preview removal', options)
   }
+}
+
+// The URL a box reports for a ready preview: its last stdout line,
+// `{"status":"ready","url":"https://…"}`. Null when it reports none.
+function readyPreviewUrl(stdout: string): string | null {
+  const last = stdout
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0)
+    .at(-1)
+  if (last === undefined) return null
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(last)
+  } catch {
+    return null
+  }
+  return isRecord(parsed) &&
+    parsed.status === 'ready' &&
+    typeof parsed.url === 'string' &&
+    parsed.url.startsWith('https://')
+    ? parsed.url
+    : null
 }
 
 const RUN_CODE_INTERPRETERS: Record<RunCodeLanguage, { bin: string; ext: string }> = {

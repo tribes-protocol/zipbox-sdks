@@ -428,6 +428,44 @@ async fn every_fixture_passes() {
     assert!(failures.is_empty(), "\n{}", failures.join("\n"));
 }
 
+// remove passes a full platform host through unchanged, joins a bare label to the box
+// host, and always sends `--preview`.
+#[tokio::test(flavor = "multi_thread")]
+async fn preview_remove_passes_the_preview_flag_and_a_full_host() {
+    let (server, listener) = MockServer::bind().await;
+    let raw = std::fs::read_to_string(fixtures_dir().join("preview_create.json"))
+        .unwrap()
+        .replace("{{BASE}}", &server.base)
+        .replace("{{HOST}}", &server.host);
+    let fixture: Value = serde_json::from_str(&raw).unwrap();
+    let exited = fixture["exchanges"][1]["response"].clone();
+    let rm = |host: String| {
+        json!({
+            "request": {
+                "method": "POST",
+                "path": "/exec",
+                "body": { "argv": ["tribes-caddy", "rm", host, "--preview"] }
+            },
+            "response": exited.clone()
+        })
+    };
+    server.state.lock().unwrap().exchanges = vec![
+        fixture["exchanges"][0].clone(),
+        rm("web--demo.zbox.sh".to_string()),
+        rm(format!("web.{}", server.host)),
+    ];
+    server.serve(listener);
+    let client = Zipbox::builder()
+        .api_key(API_KEY)
+        .base_url(&server.base)
+        .build()
+        .unwrap();
+    let previews = client.sandbox("sbx_1").preview();
+    previews.remove("web--demo.zbox.sh").await.unwrap();
+    previews.remove("web").await.unwrap();
+    assert!(server.finish().is_empty(), "{:?}", server.finish());
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn preview_pending_survives_the30second_exec_window() {
     let (server, listener) = MockServer::bind().await;

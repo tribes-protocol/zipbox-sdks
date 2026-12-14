@@ -638,7 +638,7 @@ func TestPreviewPendingBeyondExecDeadline(t *testing.T) {
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 			t.Error(err)
 		}
-		if strings.Join(body.Argv, " ") != "tribes-caddy add web.127.0.0.1 127.0.0.1:4000 --no-wait" {
+		if strings.Join(body.Argv, " ") != "tribes-caddy add web.127.0.0.1 127.0.0.1:4000 --no-wait --preview" {
 			t.Errorf("unexpected command: %v", body.Argv)
 		}
 		w.Header().Set("Content-Type", "text/event-stream")
@@ -661,6 +661,69 @@ func TestPreviewPendingBeyondExecDeadline(t *testing.T) {
 	}
 	if calls.Load() != 2 || preview.URL != "https://web.127.0.0.1" {
 		t.Fatalf("calls=%d preview=%+v", calls.Load(), preview)
+	}
+}
+
+// A box that serves the preview at its platform name reports it on its last stdout
+// line; Create returns it, and Remove passes a full platform host through unchanged.
+func TestPreviewReturnsTheReportedPlatformURLAndRemovesByFullHost(t *testing.T) {
+	var commands []string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			Argv []string `json:"argv"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			t.Error(err)
+		}
+		commands = append(commands, strings.Join(body.Argv, " "))
+		w.Header().Set("Content-Type", "text/event-stream")
+		if body.Argv[1] == "add" {
+			fmt.Fprint(w, "event: start\ndata: {\"id\":\"p\"}\n\nevent: stdout\ndata: {\"data\":\"added web--demo.zbox.sh -> 127.0.0.1:3000\\n{\\\"status\\\":\\\"ready\\\",\\\"url\\\":\\\"https://web--demo.zbox.sh\\\"}\\n\"}\n\n")
+		} else {
+			fmt.Fprint(w, "event: start\ndata: {\"id\":\"p\"}\n\n")
+		}
+		fmt.Fprint(w, "event: exit\ndata: {\"state\":\"exited\",\"exitCode\":0}\n\n")
+	}))
+	defer server.Close()
+	client := New("key")
+	client.creds["box"] = &boxCreds{baseURL: server.URL, token: "bt"}
+	box := client.Sandbox("box")
+	preview, err := box.Preview.Create(context.Background(), 3000, "web")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if preview.URL != "https://web--demo.zbox.sh" || preview.Host != "web--demo.zbox.sh" || preview.Label != "web" {
+		t.Fatalf("preview = %+v", preview)
+	}
+	if err := box.Preview.Remove(context.Background(), "web--demo.zbox.sh"); err != nil {
+		t.Fatal(err)
+	}
+	if err := box.Preview.Remove(context.Background(), "web"); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{
+		"tribes-caddy add web.127.0.0.1 127.0.0.1:3000 --no-wait --preview",
+		"tribes-caddy rm web--demo.zbox.sh --preview",
+		"tribes-caddy rm web.127.0.0.1 --preview",
+	}
+	if strings.Join(commands, "|") != strings.Join(want, "|") {
+		t.Fatalf("commands = %q; want %q", commands, want)
+	}
+}
+
+func TestReadyPreviewURL(t *testing.T) {
+	cases := map[string]string{
+		"added web.demo.zbox.sh -> 127.0.0.1:3000\n": "",
+		"": "",
+		"{\"status\":\"ready\",\"url\":\"https://web--demo.zbox.sh\"}\n\n":                      "https://web--demo.zbox.sh",
+		"{\"status\":\"pending\",\"url\":\"https://web--demo.zbox.sh\"}":                        "",
+		"{\"status\":\"ready\",\"url\":\"http://web--demo.zbox.sh\"}":                           "",
+		"{\"status\":\"ready\",\"url\":\"https://web--demo.zbox.sh\"}\nadded web--demo.zbox.sh": "",
+	}
+	for stdout, want := range cases {
+		if got := readyPreviewURL(stdout); got != want {
+			t.Errorf("readyPreviewURL(%q) = %q; want %q", stdout, got, want)
+		}
 	}
 }
 

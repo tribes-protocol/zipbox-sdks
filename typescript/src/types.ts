@@ -467,7 +467,10 @@ export interface FileEntry {
 
 /** Options for {@link Preview.create}. */
 export interface PreviewOptions extends CallOptions {
-  /** Subdomain label under the box's host. Default `p<port>`. */
+  /**
+   * The preview's label: `<label>--<name>` on a public box, `<label>.<name>` on a
+   * private one. Default `p<port>`.
+   */
   label?: string
 }
 

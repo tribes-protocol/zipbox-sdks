@@ -87,7 +87,7 @@ for event in box.exec_stream("pytest -q"):      # live output
         print(event.data, end="")
 
 cmd = box.exec_background("npm run dev -- --port 3000 --host 127.0.0.1")
-# public https://app.<box host>
+# public https://app--<name>.zbox.sh
 print(box.preview.create(3000, label="app").url)
 
 # bills nothing while paused; resume() brings it back as it was
@@ -198,7 +198,7 @@ that must outlive the call. Output is kept on the box (64 MiB per stream).
 ### Preview a dev server
 
 1. Bind the server to `127.0.0.1:<port>` and start it with `exec_background`.
-2. `box.preview.create(port, label="app")` → `https://app.<box host>`.
+2. `box.preview.create(port, label="app")` → its `url`, `https://app--<name>.zbox.sh` in seconds.
 3. Previews are **public**: anyone with the URL can open them. Tell the user.
 4. `box.preview.remove("app")` when done.
 

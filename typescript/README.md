@@ -197,7 +197,7 @@ limit) and replays the screen.
 ## Previews, logs, SSH, screenshots
 
 ```ts
-const { url } = await box.preview.create(3000) // https://p3000.<box host>; tailnet-only on a private box
+const { url } = await box.preview.create(3000) // https://p3000--<name>.zbox.sh; a private box: https://p3000.<name>.zbox.sh, tailnet-only
 await box.preview.remove('p3000')
 const logs = await box.logs({ since: '10 min ago', lines: 100, unit: 'caddy' })
 const { command } = await box.sshInfo() // ssh root@<ipv6>
