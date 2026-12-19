@@ -1,0 +1,54 @@
+{
+  "name": "sandboxes_resize_shrink",
+  "description": "The current 80 GB disk cannot shrink.",
+  "call": {
+    "op": "sandboxes.previewResize",
+    "args": {
+      "id": "sbx_1",
+      "machineSize": {
+        "vcpus": 3,
+        "memMib": 4096,
+        "diskGb": 60
+      }
+    }
+  },
+  "exchanges": [
+    {
+      "request": {
+        "method": "POST",
+        "path": "/sandbox/sbx_1/resize/preview",
+        "headers": {
+          "authorization": "Bearer zb_TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT",
+          "content-type": "application/json"
+        },
+        "body": {
+          "machineSize": {
+            "vcpus": 3,
+            "memMib": 4096,
+            "diskGb": 60
+          }
+        }
+      },
+      "response": {
+        "status": 400,
+        "body": {
+          "error": {
+            "code": "invalid_request",
+            "message": "The current 80 GB disk cannot shrink.",
+            "requestId": "req_test",
+            "retryable": false,
+            "retryAfterMs": null,
+            "docsUrl": "https://zipbox.ai/docs/errors#invalid_request"
+          }
+        }
+      }
+    }
+  ],
+  "expect": {
+    "error": {
+      "code": "invalid_request",
+      "status": 400,
+      "retryable": false
+    }
+  }
+}

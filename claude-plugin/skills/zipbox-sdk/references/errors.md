@@ -6,7 +6,7 @@
 
 Every error code with its cause and fix, HTTP statuses, box-side and client-side errors, retry rules, limits, and what is not in this version.
 
-Every error a public caller sees - control plane, box, SDK, CLI or MCP - resolves to one of twenty-five codes. Each error's `docsUrl` points at the section below named after its code.
+Every error a public caller sees - control plane, box, SDK, CLI or MCP - resolves to one of the codes below. Each error's `docsUrl` points at the section below named after its code.
 
 ## Nothing times out on a clock
 
@@ -23,6 +23,8 @@ No box, command, PTY, preview or token ends because time passed. There is no idl
 | 403    | `machine_limit_reached`                 | No - reuse one of your existing machine names               |
 | 403    | `requires_interactive`                  | No - do it from the dashboard, signed in                    |
 | 404    | `not_found`                             | No                                                          |
+| 409    | `pricing_revision_stale`                | Show the new preview and ask again                          |
+| 409    | `machine_size_unplaceable`              | Choose a size the fleet can host                            |
 | 409    | `conflict`                              | No - wrong state: read the box. Yes if `retryable` is true  |
 | 409    | `name_taken`                            | No - pick another name                                      |
 | 409    | `source_unsupported`                    | No - this box cannot be forked                              |
@@ -62,6 +64,8 @@ The SDKs raise it as one error type carrying the same fields, the CLI prints it 
 
 The request does not match the contract: a missing or malformed field, a relative path sent to a box route, a body over 250 MiB, or both `cmd` and `argv` in one exec. The `message` names the field. Fix the request; retrying it unchanged fails the same way.
 
+For [resize](https://zipbox.ai/docs/lifecycle.md#resize), check for a preset mixed with explicit dimensions, an invalid step, disk shrink, growth beyond 300 GB or a missing acknowledgement. A larger existing disk may be kept.
+
 ## unauthorized
 
 The credential is missing, malformed or deleted. On the control plane: check `ZIPBOX_API_KEY` and that the key still shows in Settings → API keys. On a box: fetch `GET /sandbox/:id` again for a fresh `boxToken` and retry once - the SDKs do this. A deleted key fails that fetch itself, at the control plane. If the fetch succeeds and the box still answers `401`, the key is live and the box has not received it yet (a key created moments ago reaches its running boxes within seconds): retry with backoff. The SDKs raise that second `401` with `retryable: true`, and a terminal keeps reconnecting through it.
@@ -88,7 +92,17 @@ No such box (or it is not yours), no such command id, or no such file. Box ids c
 
 The box or resource is in a state that does not allow this: resuming a box that is already running, restarting one that is paused, resizing during a resize, a file operation whose destination exists. Read the box (`GET /sandbox/:id`) and act on its `status`. An SDK `pause` that is waiting for the box to read paused raises `conflict`, not retryable, when the box reads running again: its pause was cancelled (`cancelTransition`) or did not take effect.
 
-One `conflict` clears by itself: a create of a name that a box of yours still holds while it is being deleted. It carries `retryable: true` and `retryAfterMs`, and the SDKs send the create again after that, with the same `Idempotency-Key`. The name is free once the delete lands ([Delete](https://zipbox.ai/docs/http-api.md#delete)). A name held by another account, or by a box of yours that is not being deleted, is a `conflict` that is not retryable.
+While a resize is in progress, pause, stop, restart and resume return `409 conflict` with `retryable: true`. Wait for the resize to finish, then retry the same request. If the resize is waiting for capacity, use Cancel (`cancelTransition`) to end the wait. Delete interrupts the resize. An unapplied size is never billed.
+
+Another retryable conflict is a create of a name that a box of yours still holds while it is being deleted. It carries `retryable: true` and `retryAfterMs`, and the SDKs send the create again after that, with the same `Idempotency-Key`. The name is free once the delete lands ([Delete](https://zipbox.ai/docs/http-api.md#delete)). A name held by another account, or by a box of yours that is not being deleted, is a `conflict` that is not retryable.
+
+## pricing_revision_stale
+
+The approved resize no longer matches the box or price. Show `error.preview` with both rates and sizes, ask again about restart and any permanent loss of free disk, then use a fresh request ID. The rejected confirmation changes nothing.
+
+## machine_size_unplaceable
+
+No compatible host can fit this shape. Choose a different size. Temporary lack of capacity returns `503 unavailable` instead. Back off with jitter and honor `Retry-After` on retryable failures.
 
 ## rate_limited
 
@@ -204,6 +218,7 @@ Retry an error when its `retryable` is true, whatever its code: by default that 
 | File read / write per request                      | 250 MiB                                                              |
 | Command output kept per stream                     | 64 MiB (then a `gap` event)                                          |
 | Command output kept per box                        | 512 MiB (oldest finished evicted first)                              |
+| Previews per public box                            | 10 - [remove one](https://zipbox.ai/docs/previews.md#remove-a-preview) to add another    |
 | MCP tool result shown to a model                   | 32 KiB (the rest via `get_command_output`)                           |
 | Idempotency window for create                      | 24 hours                                                             |
 | Box lifetime, command duration, PTY session, token | Unlimited                                                            |
@@ -234,7 +249,7 @@ The box has not yet received the key's token (a key created moments ago, or a bo
 
 ### "Your balance is at or below $0 — top up to a positive balance to boot a machine."
 
-`insufficient_credits` (402) from `create`; `resume` and `setTier` say the same with "unarchive this sandbox" or "upgrade this sandbox". Top up in the dashboard; running boxes keep running.
+`insufficient_credits` (402) applies to create, resume and resize. Top up in the dashboard. Running boxes keep running.
 
 ### "You've reached this account's limit of 250 machines."
 

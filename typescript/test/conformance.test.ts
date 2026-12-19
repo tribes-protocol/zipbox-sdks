@@ -7,6 +7,7 @@ import { join } from 'node:path'
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
+import { isMachineSize, isResizeConfirmation } from '../src/guards.js'
 import {
   type CreateSandboxOptions,
   type DeleteDeadline,
@@ -228,7 +229,10 @@ function createOptions(args: Record<string, unknown>): Omit<CreateSandboxOptions
   const mailbox = args.mailbox
   const privateBox = args.private
   return {
-    ...(tier === 's' || tier === 'm' || tier === 'l' ? { tier } : {}),
+    ...(tier === 'xs' || tier === 's' || tier === 'm' || tier === 'l' || tier === 'xl'
+      ? { tier }
+      : {}),
+    ...(isMachineSize(args.machineSize) ? { machineSize: args.machineSize } : {}),
     ...(sshPublicKey === undefined ? {} : { sshPublicKey }),
     ...(typeof mailbox === 'boolean' ? { mailbox } : {}),
     ...(typeof privateBox === 'boolean' ? { private: privateBox } : {}),
@@ -285,8 +289,15 @@ async function run(zb: Zipbox, op: string, args: Record<string, unknown>): Promi
       return zb.sandboxes.fork(arg(args, 'id'), forkOptions(args))
     case 'sandboxes.getFork':
       return zb.sandboxes.getFork(arg(args, 'id'))
-    case 'sandboxes.setTier':
-      return zb.sandboxes.setTier(arg(args, 'id'), arg(args, 'tier') === 'm' ? 'm' : 's')
+    case 'sandboxes.previewResize': {
+      const { tier, machineSize } = createOptions(args)
+      if (tier !== undefined) return zb.sandboxes.previewResize(arg(args, 'id'), { tier })
+      if (machineSize === undefined) throw new Error('Missing preview target')
+      return zb.sandboxes.previewResize(arg(args, 'id'), { machineSize })
+    }
+    case 'sandboxes.resize':
+      if (!isResizeConfirmation(args)) throw new Error('Invalid confirmation fixture')
+      return zb.sandboxes.resize(arg(args, 'id'), args)
     case 'sandboxes.delete':
       return zb.sandboxes.delete(
         arg(args, 'id'),

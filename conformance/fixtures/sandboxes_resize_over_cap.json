@@ -1,0 +1,54 @@
+{
+  "name": "sandboxes_resize_over_cap",
+  "description": "A new disk cannot grow past 300 GB.",
+  "call": {
+    "op": "sandboxes.previewResize",
+    "args": {
+      "id": "sbx_1",
+      "machineSize": {
+        "vcpus": 3,
+        "memMib": 4096,
+        "diskGb": 320
+      }
+    }
+  },
+  "exchanges": [
+    {
+      "request": {
+        "method": "POST",
+        "path": "/sandbox/sbx_1/resize/preview",
+        "headers": {
+          "authorization": "Bearer zb_TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT",
+          "content-type": "application/json"
+        },
+        "body": {
+          "machineSize": {
+            "vcpus": 3,
+            "memMib": 4096,
+            "diskGb": 320
+          }
+        }
+      },
+      "response": {
+        "status": 400,
+        "body": {
+          "error": {
+            "code": "invalid_request",
+            "message": "A new disk cannot grow past 300 GB.",
+            "requestId": "req_test",
+            "retryable": false,
+            "retryAfterMs": null,
+            "docsUrl": "https://zipbox.ai/docs/errors#invalid_request"
+          }
+        }
+      }
+    }
+  ],
+  "expect": {
+    "error": {
+      "code": "invalid_request",
+      "status": 400,
+      "retryable": false
+    }
+  }
+}

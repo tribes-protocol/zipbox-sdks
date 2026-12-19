@@ -45,8 +45,8 @@ pub enum ErrorCode {
     /// The name asked for a new box (a fork) is already in use (409).
     NameTaken,
     /// The source is not a box a fork supports: an external, warm-pool, company or
-    /// enterprise box, a legacy tier, or a filesystem layout the copier cannot copy
-    /// (409, or a fork's own error).
+    /// enterprise box, a disk over 300 GB or off the 20 GB steps, or a filesystem
+    /// layout the copier cannot copy (409, or a fork's own error).
     SourceUnsupported,
     /// The source is busy with another state change or maintenance (409).
     SourceBusy,
@@ -68,6 +68,11 @@ pub enum ErrorCode {
     CopyFailed,
     /// A fork's error: the new box's first boot failed.
     StartFailed,
+    /// A resize: no public host could hold this size even empty (409). A smaller size
+    /// may fit. Never retried.
+    MachineSizeUnplaceable,
+    /// Stale confirmation (409). Review the refreshed preview and ask again.
+    PricingRevisionStale,
 }
 
 impl ErrorCode {
@@ -101,6 +106,8 @@ impl ErrorCode {
             ErrorCode::IdentityReused => "identity_reused",
             ErrorCode::CopyFailed => "copy_failed",
             ErrorCode::StartFailed => "start_failed",
+            ErrorCode::MachineSizeUnplaceable => "machine_size_unplaceable",
+            ErrorCode::PricingRevisionStale => "pricing_revision_stale",
         }
     }
 
@@ -138,6 +145,8 @@ impl ErrorCode {
             "identity_reused" => ErrorCode::IdentityReused,
             "copy_failed" => ErrorCode::CopyFailed,
             "start_failed" => ErrorCode::StartFailed,
+            "machine_size_unplaceable" => ErrorCode::MachineSizeUnplaceable,
+            "pricing_revision_stale" => ErrorCode::PricingRevisionStale,
             _ => return None,
         })
     }
@@ -191,6 +200,8 @@ pub struct Error {
     pub retry_after: Option<Duration>,
     /// `https://zipbox.ai/docs/errors#<code>`.
     pub docs_url: String,
+    /// Server preview after a stale confirmation.
+    pub preview: Option<Box<crate::ResizePreview>>,
     /// The underlying transport or decoding error, if any.
     #[source]
     pub source: Option<Box<dyn std::error::Error + Send + Sync>>,
@@ -207,6 +218,7 @@ impl Error {
             retryable: code.is_retryable(),
             retry_after: None,
             docs_url: docs_url(code),
+            preview: None,
             source: None,
         }
     }
@@ -265,6 +277,9 @@ impl Error {
                     .and_then(|r| r.as_bool())
                     .unwrap_or_else(|| code.is_retryable()),
                 retry_after,
+                preview: envelope
+                    .get("preview")
+                    .and_then(|v| serde_json::from_value(v.clone()).ok()),
                 docs_url: envelope
                     .get("docsUrl")
                     .and_then(|d| d.as_str())
@@ -288,6 +303,7 @@ impl Error {
             retryable: code.is_retryable(),
             retry_after,
             docs_url: docs_url(code),
+            preview: None,
             source: None,
         }
     }

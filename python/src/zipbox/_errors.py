@@ -7,6 +7,8 @@ import time
 from email.utils import parsedate_to_datetime
 from typing import Any, Literal, TypeGuard
 
+from zipbox._models import ResizePreview
+
 ErrorCode = Literal[
     "invalid_request",
     "unauthorized",
@@ -43,6 +45,11 @@ ErrorCode = Literal[
     "identity_reused",
     "copy_failed",
     "start_failed",
+    # A resize (POST /sandbox/:id/resize), neither retried: no public host could hold the
+    # size even empty (a smaller size may fit); the quote was built under another pricing
+    # revision (review the fresh preview and ask again).
+    "machine_size_unplaceable",
+    "pricing_revision_stale",
 ]
 
 DOCS_ERRORS_URL = "https://zipbox.ai/docs/errors"
@@ -67,6 +74,7 @@ class ZipboxError(Exception):
         retryable: bool | None = None,
         retry_after_ms: int | None = None,
         docs_url: str | None = None,
+        preview: ResizePreview | None = None,
         unsent: bool = False,
     ) -> None:
         super().__init__(message)
@@ -80,6 +88,7 @@ class ZipboxError(Exception):
         # True when the request provably never left: the connection or its TLS
         # handshake failed. Any method may be retried then, since nothing was sent.
         self.unsent = unsent
+        self.preview = preview
 
     def __str__(self) -> str:
         status = f" ({self.status})" if self.status is not None else ""
@@ -134,6 +143,8 @@ _CODES: frozenset[str] = frozenset(
         "identity_reused",
         "copy_failed",
         "start_failed",
+        "machine_size_unplaceable",
+        "pricing_revision_stale",
     }
 )
 
@@ -171,6 +182,10 @@ def error_from_response(status: int, headers: dict[str, str], body: bytes) -> Zi
     if isinstance(parsed, dict) and isinstance(parsed.get("error"), dict):
         env = parsed["error"]
         raw_code = env.get("code")
+        try:
+            preview = ResizePreview.from_json(env["preview"]) if env.get("preview") else None
+        except (TypeError, ValueError, KeyError):
+            preview = None
         code: ErrorCode = raw_code if raw_code in _CODES else code_for_status(status)
         retry_after = env.get("retryAfterMs")
         return ZipboxError(
@@ -186,6 +201,7 @@ def error_from_response(status: int, headers: dict[str, str], body: bytes) -> Zi
             if isinstance(retry_after, int)
             else None,
             docs_url=env.get("docsUrl"),
+            preview=preview,
         )
     message = f"HTTP {status}"
     if isinstance(parsed, dict) and isinstance(parsed.get("error"), str):

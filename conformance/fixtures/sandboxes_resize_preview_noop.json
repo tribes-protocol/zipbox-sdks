@@ -1,0 +1,105 @@
+{
+  "name": "sandboxes_resize_preview_noop",
+  "description": "A same-size preview keeps the historical rate, 30 GB disk and free disk allowance.",
+  "call": {
+    "op": "sandboxes.previewResize",
+    "args": {
+      "id": "sbx_1",
+      "tier": "m"
+    }
+  },
+  "exchanges": [
+    {
+      "request": {
+        "method": "POST",
+        "path": "/sandbox/sbx_1/resize/preview",
+        "headers": {
+          "authorization": "Bearer zb_TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT",
+          "content-type": "application/json"
+        },
+        "body": {
+          "tier": "m"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "sandboxId": "sbx_1",
+          "pricingRevision": 2,
+          "priceVersion": 1,
+          "current": {
+            "machineSize": {
+              "vcpus": 4,
+              "memMib": 8192,
+              "diskGb": 30
+            },
+            "pricingTerms": "allowance",
+            "usdPerHour": "0.030000",
+            "monthlyCents": 2190
+          },
+          "target": {
+            "machineSize": {
+              "vcpus": 4,
+              "memMib": 8192,
+              "diskGb": 30
+            },
+            "label": "m",
+            "isNoop": true,
+            "endsAllowance": false,
+            "includedVcpus": 4,
+            "extraVcpus": 0,
+            "ramCents": 2000,
+            "extraCpuCents": 0,
+            "diskCents": 0,
+            "monthlyCents": 2190,
+            "usdPerHour": "0.030000",
+            "hoursPerDay": 24,
+            "estimatedMonthlyCents": 2190,
+            "storedRateAdjustmentCents": 190
+          },
+          "starts": false,
+          "restarts": false
+        }
+      }
+    }
+  ],
+  "expect": {
+    "result": {
+      "sandboxId": "sbx_1",
+      "pricingRevision": 2,
+      "priceVersion": 1,
+      "current": {
+        "machineSize": {
+          "vcpus": 4,
+          "memMib": 8192,
+          "diskGb": 30
+        },
+        "pricingTerms": "allowance",
+        "usdPerHour": "0.030000",
+        "monthlyCents": 2190
+      },
+      "target": {
+        "machineSize": {
+          "vcpus": 4,
+          "memMib": 8192,
+          "diskGb": 30
+        },
+        "label": "m",
+        "isNoop": true,
+        "endsAllowance": false,
+        "includedVcpus": 4,
+        "extraVcpus": 0,
+        "ramCents": 2000,
+        "extraCpuCents": 0,
+        "diskCents": 0,
+        "monthlyCents": 2190,
+        "usdPerHour": "0.030000",
+        "hoursPerDay": 24,
+        "estimatedMonthlyCents": 2190,
+        "storedRateAdjustmentCents": 190
+      },
+      "starts": false,
+      "restarts": false
+    }
+  }
+}

@@ -1,0 +1,69 @@
+{
+  "name": "sandboxes_resize_confirmed_stopped",
+  "description": "Confirm the paused Small's move to xs. confirmRestart is false and the resize starts the box.",
+  "call": {
+    "op": "sandboxes.resize",
+    "args": {
+      "id": "sbx_1",
+      "machineSize": {
+        "vcpus": 1,
+        "memMib": 2048,
+        "diskGb": 80
+      },
+      "expectedRevision": 2,
+      "priceVersion": 1,
+      "expectedMonthlyCents": 800,
+      "requestId": "d8de3e37-2852-44b7-bef3-24d46d03cf06",
+      "acknowledgeAllowance": true,
+      "confirmRestart": false
+    }
+  },
+  "exchanges": [
+    {
+      "request": {
+        "method": "POST",
+        "path": "/sandbox/sbx_1/resize",
+        "headers": {
+          "authorization": "Bearer zb_TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT",
+          "content-type": "application/json"
+        },
+        "body": {
+          "machineSize": {
+            "vcpus": 1,
+            "memMib": 2048,
+            "diskGb": 80
+          },
+          "expectedRevision": 2,
+          "priceVersion": 1,
+          "expectedMonthlyCents": 800,
+          "requestId": "d8de3e37-2852-44b7-bef3-24d46d03cf06",
+          "acknowledgeAllowance": true,
+          "confirmRestart": false
+        }
+      },
+      "response": {
+        "status": 202,
+        "body": {
+          "requestId": "d8de3e37-2852-44b7-bef3-24d46d03cf06",
+          "machineSize": {
+            "vcpus": 1,
+            "memMib": 2048,
+            "diskGb": 80
+          },
+          "status": "pending"
+        }
+      }
+    }
+  ],
+  "expect": {
+    "result": {
+      "requestId": "d8de3e37-2852-44b7-bef3-24d46d03cf06",
+      "machineSize": {
+        "vcpus": 1,
+        "memMib": 2048,
+        "diskGb": 80
+      },
+      "status": "pending"
+    }
+  }
+}

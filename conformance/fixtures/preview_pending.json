@@ -27,7 +27,7 @@
           "ipv6": "2a01::1",
           "status": "running",
           "tier": "s",
-          "pendingTier": null,
+          "pendingResize": null,
           "isArchived": false,
           "cpuPct": 3,
           "memPct": 10,
@@ -45,7 +45,8 @@
         "method": "POST",
         "path": "/exec",
         "headers": {
-          "authorization": "Bearer bt_test_token"
+          "authorization": "Bearer bt_test_token",
+          "zipbox-operation-id": "{{ANY}}"
         },
         "body": {
           "argv": [
@@ -71,7 +72,8 @@
         "method": "POST",
         "path": "/exec",
         "headers": {
-          "authorization": "Bearer bt_test_token"
+          "authorization": "Bearer bt_test_token",
+          "zipbox-operation-id": "{{SAME}}"
         },
         "body": {
           "argv": [
@@ -97,7 +99,8 @@
         "method": "POST",
         "path": "/exec",
         "headers": {
-          "authorization": "Bearer bt_test_token"
+          "authorization": "Bearer bt_test_token",
+          "zipbox-operation-id": "{{SAME}}"
         },
         "body": {
           "argv": [
@@ -123,7 +126,8 @@
         "method": "POST",
         "path": "/exec",
         "headers": {
-          "authorization": "Bearer bt_test_token"
+          "authorization": "Bearer bt_test_token",
+          "zipbox-operation-id": "{{SAME}}"
         },
         "body": {
           "argv": [
@@ -149,7 +153,8 @@
         "method": "POST",
         "path": "/exec",
         "headers": {
-          "authorization": "Bearer bt_test_token"
+          "authorization": "Bearer bt_test_token",
+          "zipbox-operation-id": "{{SAME}}"
         },
         "body": {
           "argv": [
@@ -175,7 +180,8 @@
         "method": "POST",
         "path": "/exec",
         "headers": {
-          "authorization": "Bearer bt_test_token"
+          "authorization": "Bearer bt_test_token",
+          "zipbox-operation-id": "{{SAME}}"
         },
         "body": {
           "argv": [
@@ -201,7 +207,8 @@
         "method": "POST",
         "path": "/exec",
         "headers": {
-          "authorization": "Bearer bt_test_token"
+          "authorization": "Bearer bt_test_token",
+          "zipbox-operation-id": "{{SAME}}"
         },
         "body": {
           "argv": [
@@ -227,7 +234,8 @@
         "method": "POST",
         "path": "/exec",
         "headers": {
-          "authorization": "Bearer bt_test_token"
+          "authorization": "Bearer bt_test_token",
+          "zipbox-operation-id": "{{SAME}}"
         },
         "body": {
           "argv": [
@@ -253,7 +261,8 @@
         "method": "POST",
         "path": "/exec",
         "headers": {
-          "authorization": "Bearer bt_test_token"
+          "authorization": "Bearer bt_test_token",
+          "zipbox-operation-id": "{{SAME}}"
         },
         "body": {
           "argv": [

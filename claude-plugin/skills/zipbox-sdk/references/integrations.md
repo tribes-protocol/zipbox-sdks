@@ -20,7 +20,7 @@ One account, every agent. Each integration below drives the same boxes your dash
 
 ## What every integration shares
 
-- **Your boxes.** The same long-lived machines, tiers and credits as the dashboard. An agent can create, pause, resume and delete them.
+- **Your boxes.** The same long-lived machines, sizes and credits as the dashboard. An agent can create, pause, resume and delete them.
 - **Nothing stops on a clock.** A command an agent starts has no deadline unless it sets one, and a box runs until someone pauses it.
 - **One key.** Every integration holds an account key (`zb_…`) and trades it for a per-box token on each box it talks to. You never handle box tokens. A connector that signs in with OAuth gets a key named after the app ("Claude (OAuth)") in **Settings → API keys**; delete that row to disconnect it.
 - **The same tools.** Commands, files, previews, logs, the desktop screenshot and docs search are the hosted MCP server's tools in every harness that speaks MCP ([MCP server](https://zipbox.ai/docs/mcp.md)).

@@ -40,7 +40,7 @@ zipbox login
 
 | Command                                                                                                      | Does                                                                                      |
 | ------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------- |
-| `zipbox sandbox create [--name <name>] [--tier s] [--ssh-public-key <line>] [--mailbox] [--image-url <url>]` | Create a box and wait until it is ready                                                   |
+| `zipbox sandbox create [--name <name>] [--size s] [--ssh-public-key <line>] [--mailbox] [--image-url <url>]` | Create a box and wait until it is ready                                                   |
 | `zipbox sandbox create --private [--tailscale-auth-key-file <file>]`                                         | Create a box that is never public, then join it to your tailnet                           |
 | `zipbox sandbox list`                                                                                        | Your boxes                                                                                |
 | `zipbox sandbox get <box>`                                                                                   | One box                                                                                   |
@@ -50,7 +50,8 @@ zipbox login
 | `zipbox sandbox restart <box>`                                                                               | Hard restart; files survive                                                               |
 | `zipbox sandbox cancel <box>`                                                                                | Cancel the pause, resume, restart, resize or fork in flight                               |
 | `zipbox fork <box> --name <name> [--pause] [--tailscale-auth-key-file <file>] [--no-wait]`                   | Fork a box into a new box with its files and a fresh identity                             |
-| `zipbox sandbox tier <box> <tier>`                                                                           | Resize                                                                                    |
+| `zipbox sandbox resize <box> --size m [--preview]`                                                           | Preview a preset and ask before changing the box                                          |
+| `zipbox sandbox resize <box> --vcpus 2 --mem 4 --disk 100 [--preview]`                                       | Preview explicit dimensions and ask before changing the box                               |
 | `zipbox sandbox delete <box> [--yes]`                                                                        | Delete, permanently and at once                                                           |
 
 `<box>` is a box id or its name. `sandbox` also answers to `box`; `sandbox list` to `sandbox ls`. `delete` asks for confirmation unless you pass `--yes` (`-y`).
@@ -63,6 +64,33 @@ zipbox fork build --name build-2 --tailscale-auth-key-file ./ts.key
 ```
 
 An account holds 250 machine names and a deleted box keeps its name, so reuse names: look the box up with `zipbox sandbox get worker-07` and run `zipbox sandbox create --name worker-07` only when there is none; `create` with the name of a box you deleted brings that name back. A new name past the limit prints `machine_limit_reached` with its docs link ([Machine limit](https://zipbox.ai/docs/machine-limit.md)).
+
+## Choose a size and confirm a resize
+
+**Updating a script?** Replace the old `zipbox sandbox create [--name <name>] [--tier s]` syntax with `zipbox sandbox create [--name <name>] [--size s]`. The CLI rejects `--tier`. To change an existing box, use `zipbox sandbox resize` and review the price first.
+
+For create and resize, pass `--size xs`, `s`, `m` or `l`, or give all three dimensions together. Use 1–6 vCPUs, 2–16 GiB RAM in steps of 2 and total disk GB in steps of 20. A preset starts with 20 GB and keeps the disk on resize. Disk cannot shrink or grow beyond 300 GB.
+
+```sh
+zipbox sandbox create --name ci-runner --vcpus 3 --mem 4 --disk 80
+zipbox sandbox resize ci-runner --size m
+```
+
+The CLI prints the server preview. A restart stops running programs and preserves files. A real change to a box that is not running starts it, and billing begins at the target rate. A no-op changes nothing. If the change ends grandfathered free disk, a second prompt asks for separate consent. Decline to keep the current size and price.
+
+For automation, read the preview first and have the owner approve that exact result. Use the same target flags, approved revision, price version, full target monthly cents and one UUID per operation. Supply `--confirm-restart` only for an approved restart and `--acknowledge-allowance` only for approved permanent loss of free disk. The example assumes both approvals.
+
+```sh
+zipbox sandbox resize ci-runner --vcpus 2 --mem 4 --disk 100 --preview --json
+
+# After approval, using the values from that preview
+zipbox sandbox resize ci-runner --vcpus 2 --mem 4 --disk 100 --yes \
+  --expected-revision "$REVISION" --price-version "$VERSION" \
+  --expected-monthly-cents "$MONTHLY_CENTS" --request-id "$REQUEST_ID" \
+  --confirm-restart --acknowledge-allowance
+```
+
+The CLI checks the price again. If the preview changes, stop and request fresh approval. See the [HTTP example](https://zipbox.ai/docs/http-api.md#preview-and-confirm-a-resize) for the field mapping.
 
 ## Run commands
 

@@ -20,29 +20,30 @@ Requests that carry an `Origin` header are refused with `403`: keys are for serv
 
 ## Routes
 
-| Method and path                       | Does                                                                                                            |
-| ------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
-| `GET /account/whoami`                 | `{userId, username, imageUrl, apiKey}` - who the key belongs to                                                 |
-| `GET /billing/summary`                | Credit balance and auto top-up state                                                                            |
-| `GET /billing/usage`                  | Recent metered usage                                                                                            |
-| `GET /sandbox`                        | Your boxes                                                                                                      |
-| `GET /sandbox/:id`                    | One box, plus `ready`, `baseUrl` and `boxToken`                                                                 |
-| `GET /sandbox/:id/wait`               | `?until=ready\|paused\|gone`: answers the box once it gets there ([Waiting](#waiting-for-a-box))                |
-| `POST /sandbox/identity/claim`        | Create a box: `{name?, tier?, sshPublicKey?, timeZone?, mailbox?, private?, imageUrl?, deleteAt?, ttlSeconds?}` |
-| `POST /sandbox/:id/pause`             | Pause: the box bills nothing while paused → `200` paused, or `202` on its way                                   |
-| `POST /sandbox/:id/resume`            | Resume a paused box → `200` ready, or `202` on its way (`/restore` is the same route)                           |
-| `POST /sandbox/:id/reset`             | Restart: hard reboot, files survive                                                                             |
-| `POST /sandbox/:id/transition/cancel` | Cancel the pause, resume, restart, resize or fork in flight; `409` past the point of no return                  |
-| `POST /sandbox/:id/fork`              | Fork a box: `{name, sourcePolicy}` with an `Idempotency-Key` → `202` ([Fork](https://zipbox.ai/docs/fork.md))                       |
-| `GET /sandbox/:id/fork`               | The fork making this (new) box: phase, source recovery, waits, error                                            |
-| `POST /sandbox/:id/tier`              | Resize: `{tier}`                                                                                                |
-| `DELETE /sandbox/:id`                 | Delete, permanently and at once: no copy is kept, no body → `200` gone, or `202` on its way ([Delete](#delete)) |
-| `PUT /sandbox/:id/deadline`           | Set or move the delete deadline: `{deleteAt \| ttlSeconds}` ([Delete deadline](#delete-deadline))               |
-| `DELETE /sandbox/:id/deadline`        | Remove the delete deadline                                                                                      |
-| `GET /sandbox/:id/tailscale`          | The box's tailnet status: `{tailscale, privateMode}`                                                            |
-| `PUT /sandbox/:id/tailscale`          | Join your tailnet: `{envelope, agentPublicKey}` (a sealed auth key) → `202`                                     |
-| `DELETE /sandbox/:id/tailscale`       | Leave the tailnet → `200`                                                                                       |
-| `PUT /sandbox/:id/private`            | Private mode on or off: `{enabled}`                                                                             |
+| Method and path                       | Does                                                                                                                          |
+| ------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `GET /account/whoami`                 | `{userId, username, imageUrl, apiKey}` - who the key belongs to                                                               |
+| `GET /billing/summary`                | Credit balance and auto top-up state                                                                                          |
+| `GET /billing/usage`                  | Recent metered usage                                                                                                          |
+| `GET /sandbox`                        | Your boxes                                                                                                                    |
+| `GET /sandbox/:id`                    | One box, plus `ready`, `baseUrl` and `boxToken`                                                                               |
+| `GET /sandbox/:id/wait`               | `?until=ready\|paused\|gone`: answers the box once it gets there ([Waiting](#waiting-for-a-box))                              |
+| `POST /sandbox/identity/claim`        | Create a box: `{name?, tier?, machineSize?, sshPublicKey?, timeZone?, mailbox?, private?, imageUrl?, deleteAt?, ttlSeconds?}` |
+| `POST /sandbox/:id/pause`             | Pause: the box bills nothing while paused → `200` paused, or `202` on its way                                                 |
+| `POST /sandbox/:id/resume`            | Resume a paused box → `200` ready, or `202` on its way (`/restore` is the same route)                                         |
+| `POST /sandbox/:id/reset`             | Restart: hard reboot, files survive                                                                                           |
+| `POST /sandbox/:id/transition/cancel` | Cancel the pause, resume, restart, resize or fork in flight; `409` past the point of no return                                |
+| `POST /sandbox/:id/fork`              | Fork a box: `{name, sourcePolicy}` with an `Idempotency-Key` → `202` ([Fork](https://zipbox.ai/docs/fork.md))                                     |
+| `GET /sandbox/:id/fork`               | The fork making this (new) box: phase, source recovery, waits, error                                                          |
+| `POST /sandbox/:id/resize/preview`    | Preview a preset or explicit size without changing the box                                                                    |
+| `POST /sandbox/:id/resize`            | Confirm that exact preview and request a resize                                                                               |
+| `DELETE /sandbox/:id`                 | Delete, permanently and at once: no copy is kept, no body → `200` gone, or `202` on its way ([Delete](#delete))               |
+| `PUT /sandbox/:id/deadline`           | Set or move the delete deadline: `{deleteAt \| ttlSeconds}` ([Delete deadline](#delete-deadline))                             |
+| `DELETE /sandbox/:id/deadline`        | Remove the delete deadline                                                                                                    |
+| `GET /sandbox/:id/tailscale`          | The box's tailnet status: `{tailscale, privateMode}`                                                                          |
+| `PUT /sandbox/:id/tailscale`          | Join your tailnet: `{envelope, agentPublicKey}` (a sealed auth key) → `202`                                                   |
+| `DELETE /sandbox/:id/tailscale`       | Leave the tailnet → `200`                                                                                                     |
+| `PUT /sandbox/:id/private`            | Private mode on or off: `{enabled}`                                                                                           |
 
 Three more routes exist for the dashboard and answer `403` to a key: `GET /account/apikeys`, `POST /account/apikeys` and `DELETE /account/apikeys/:id` (key management), and `POST /oauth/consent` (the [OAuth](https://zipbox.ai/docs/oauth.md) consent page).
 
@@ -57,7 +58,9 @@ Three more routes exist for the dashboard and answer `403` to a key: `GET /accou
 | `status`                                                                | `provisioning`, `running`, `stopping` (a pause, delete or resize has been accepted and the box has not finished going down; never `ready`), `paused` (not billed; never `ready`) or `deleting` (signing out of its tailnet before deletion; never billed). See [Status, phase and readiness](#status-phase-and-readiness) |
 | `phase`                                                                 | What the box is doing now, read from every lifecycle field at once (below)                                                                                                                                                                                                                                                |
 | `allowedActions`                                                        | The lifecycle verbs the box accepts in its current state (below)                                                                                                                                                                                                                                                          |
-| `tier`, `pendingTier`, `machineSize`                                    | Current size, a resize in flight, and the vCPU / memory / disk it runs at                                                                                                                                                                                                                                                 |
+| `tier`, `machineSize`                                                   | Compute preset label or `custom`, and committed `{vcpus, memMib, diskGb}`                                                                                                                                                                                                                                                 |
+| `pricingTerms`, `pricingRevision`, `usdPerHour`                         | `allowance` or `standard` (null for unpriced boxes), committed revision and running rate in USD as a six-place decimal string                                                                                                                                                                                             |
+| `pendingResize`                                                         | Null or the in-flight operation with `requestId`, `sourceRevision`, `target`, `monthlyCents`, `usdPerHour`, `priceVersion`, `endsAllowance` and `wasRunning`                                                                                                                                                              |
 | `isArchived`                                                            | A backup of the disk is in cold storage                                                                                                                                                                                                                                                                                   |
 | `ipv6`                                                                  | The box's public IPv6 address (SSH goes straight here, unless private)                                                                                                                                                                                                                                                    |
 | `privateMode`                                                           | Only devices on your tailnet can reach the box ([Tailscale](https://zipbox.ai/docs/tailscale.md))                                                                                                                                                                                                                                             |
@@ -86,18 +89,18 @@ Other fields are internal and may change without notice.
 
 `phase` reads the status together with the change in flight, the fork making the box, a pending resize and the last start, so you never re-derive them:
 
-| `phase`         | The box is                                                                |
-| --------------- | ------------------------------------------------------------------------- |
-| `starting`      | Booting, resuming, restarting, or coming back after a cancelled resize    |
-| `running`       | Up, with nothing in flight                                                |
-| `stopping`      | Being paused                                                              |
-| `paused`        | Paused, with nothing in flight that will resume it                        |
-| `resizing`      | Moving to `pendingTier`, including the wait for room between its two legs |
-| `forking`       | Being made by a fork, or having its disk captured for one                 |
-| `deleting`      | Being deleted, including the backup a delete takes first                  |
-| `delete_failed` | A delete was refused. The box still runs; delete it again                 |
-| `start_failed`  | Its last start (a create or a resume) failed                              |
-| `gone`          | A retained record of a box that will not come back                        |
+| `phase`         | The box is                                                                         |
+| --------------- | ---------------------------------------------------------------------------------- |
+| `starting`      | Booting, resuming, restarting, or coming back after a cancelled resize             |
+| `running`       | Up, with nothing in flight                                                         |
+| `stopping`      | Being paused                                                                       |
+| `paused`        | Paused, with nothing in flight that will resume it                                 |
+| `resizing`      | Moving to `pendingResize.target`, including the wait for room between its two legs |
+| `forking`       | Being made by a fork, or having its disk captured for one                          |
+| `deleting`      | Being deleted, including the backup a delete takes first                           |
+| `delete_failed` | A delete was refused. The box still runs; delete it again                          |
+| `start_failed`  | Its last start (a create or a resume) failed                                       |
+| `gone`          | A retained record of a box that will not come back                                 |
 
 `allowedActions` lists the verbs the box's state accepts now: `resume`, `pause`, `restart`, `delete`, `cancel_transition` and `fork`. A running box reads `["pause","restart","delete","fork"]`; a paused one `["resume","delete"]`, plus `fork` when it can be forked. A verb it does not list would be refused. A listed verb can still be refused for a reason outside the box: credit (`402`), capacity (`503`), or an argument (a fork's `sourcePolicy`, a name). A listed `fork` can also answer `409 source_busy` while an operator holds the box for maintenance, or while a running box's serving epoch lags a claim: neither is on the row, so retry the fork later.
 
@@ -168,6 +171,8 @@ The token is the same every time you ask (it is derived from your key and the bo
 
 ## Create a box
 
+Use a `tier` preset for compute with 20 GB of disk, or send a complete `machineSize`, for example `{"vcpus":3,"memMib":4096,"diskGb":80}`. Sending both is invalid. See [sizes and units](https://zipbox.ai/docs/lifecycle.md#create-a-box).
+
 ```sh
 curl -X POST https://api.tribes.xyz/sandbox/identity/claim \
   -H "Authorization: Bearer $ZIPBOX_API_KEY" \
@@ -184,7 +189,99 @@ Pass `"imageUrl"` to set the box's card image on the dashboard: a dashboard icon
 
 Pass `"ttlSeconds"` (60 to 31536000) or `"deleteAt"` (an ISO 8601 time with an offset, 60 seconds to 365 days ahead), not both, to give the box a [delete deadline](#delete-deadline): the server deletes it at that time. The answer's `deleteAt` is the absolute time. Only a box this create makes gets the deadline: a box it returns as it is (`created: false`) keeps its own.
 
-A box is also created without wallets, and nothing about a create waits on them. Its EVM and Solana wallet pair is created once, the first time it is used: `tribes-wallet` inside the box, or the owner opening the box's Wallet app in the dashboard. From then on the box can receive funds. Spending needs the box's signer, which the owner's browser attaches while the dashboard is open and the box is running; until then `tribes-wallet` refuses to sign and says so. A box driven only through the API can therefore hold and receive funds but cannot spend them until its owner opens the dashboard once. Either way the mailbox belongs to the name, not the box: reusing a name (`getOrCreate`) reuses its mailbox, so prefer one long-lived name per recurring job over a fresh box per run.
+A box is also created without wallets, and nothing about a create waits on them. Its EVM and Solana wallet pair is created once, the first time it is used: `tribes-wallet` inside the box, or the dashboard attaching the box's signer. The ZipOS Wallet app is currently disabled; agent/CLI wallets remain available. From then on the box can receive funds. Spending needs the box's signer, which the owner's browser attaches while the dashboard is open and the box is running; until then `tribes-wallet` refuses to sign and says so. A box driven only through the API can therefore hold and receive funds but cannot spend them until its owner opens the dashboard once. Either way the mailbox belongs to the name, not the box: reusing a name (`getOrCreate`) reuses its mailbox, so prefer one long-lived name per recurring job over a fresh box per run.
+
+## Preview and confirm a resize
+
+**Migrating an existing client?** The resource pricing API removes `POST /sandbox/:id/tier`. Replace each call with a preview and a separate owner confirmation. A preset alone cannot authorize a price change.
+
+As the owner, send `POST /sandbox/:id/resize/preview` with either `{"tier":"m"}` to keep the disk or explicit dimensions. This read-only example grows an existing Small from 80 to 100 GB.
+
+```json
+{ "machineSize": { "vcpus": 2, "memMib": 4096, "diskGb": 100 } }
+```
+
+The server returns both prices. All amounts ending in `Cents` are integers. Hourly values are USD strings. Preserve them exactly.
+
+```json
+{
+  "sandboxId": "sbx_1",
+  "pricingRevision": 2,
+  "priceVersion": 1,
+  "current": {
+    "machineSize": {
+      "vcpus": 2,
+      "memMib": 4096,
+      "diskGb": 80
+    },
+    "pricingTerms": "allowance",
+    "usdPerHour": "0.013699",
+    "monthlyCents": 1000
+  },
+  "target": {
+    "machineSize": {
+      "vcpus": 2,
+      "memMib": 4096,
+      "diskGb": 100
+    },
+    "label": "s",
+    "isNoop": false,
+    "endsAllowance": true,
+    "includedVcpus": 2,
+    "extraVcpus": 0,
+    "ramCents": 1000,
+    "extraCpuCents": 0,
+    "diskCents": 400,
+    "monthlyCents": 1400,
+    "usdPerHour": "0.019178",
+    "hoursPerDay": 24,
+    "estimatedMonthlyCents": 1400,
+    "storedRateAdjustmentCents": 0
+  },
+  "starts": false,
+  "restarts": true
+}
+```
+
+Show the owner the [resize consequences](https://zipbox.ai/docs/lifecycle.md#resize). Here the rate rises from $0.013699 to $0.019178 per running hour ($10 to $14 for 730 hours). The first 20 GB stays included. The other 80 GB costs $4 per month at that usage. Restarting stops running programs and preserves files. Ask separately to end grandfathered free disk forever, even for a compute-only resize.
+
+When `starts` is true, warn the owner before approval that resizing starts a box that is not running. Billing begins at the target rate once it starts. When `restarts` is true, warn that resizing stops running programs and restarts the box from disk. A no-op sets both fields to false. Copy `restarts` into `confirmRestart`.
+
+The server compares `confirmRestart` with the `restarts` it recomputes under the row lock. A difference either way answers `409 pricing_revision_stale` with a fresh `error.preview`: the box started or stopped since the preview, so ask again.
+
+After approval, send `POST /sandbox/:id/resize` for the same box. Copy `target.machineSize`, `pricingRevision`, `priceVersion` and the full `target.monthlyCents` into the fields below. Never substitute `estimatedMonthlyCents`. Set `acknowledgeAllowance` to true only with separate approval to give up free disk. Otherwise send false.
+
+```json
+{
+  "machineSize": {
+    "vcpus": 2,
+    "memMib": 4096,
+    "diskGb": 100
+  },
+  "expectedRevision": 2,
+  "priceVersion": 1,
+  "expectedMonthlyCents": 1400,
+  "requestId": "83eb8c82-077b-44b8-abf6-9a450ee11ab1",
+  "acknowledgeAllowance": true,
+  "confirmRestart": true
+}
+```
+
+Generate a new UUID for each decision. Save the entire request before submitting. Replaying an identical request returns its result even after completion. Reusing an ID for another target conflicts. A `202` response can look like this.
+
+```json
+{
+  "requestId": "83eb8c82-077b-44b8-abf6-9a450ee11ab1",
+  "machineSize": {
+    "vcpus": 2,
+    "memMib": 4096,
+    "diskGb": 100
+  },
+  "status": "pending"
+}
+```
+
+Check `GET /sandbox/:id` for the committed shape and `pendingResize`. A result of `committed` means the change succeeded. A `noop` keeps the rate and terms. The server checks the locked box and price again before starting. A `409 pricing_revision_stale` includes a fresh `error.preview` that needs new consent. See [errors](https://zipbox.ai/docs/errors.md) for capacity, credit and validation failures.
 
 ## Pause and resume
 

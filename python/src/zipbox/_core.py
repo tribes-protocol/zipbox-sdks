@@ -41,7 +41,11 @@ from zipbox._models import (
     FileEntry,
     ForkSourcePolicy,
     Language,
+    MachineSize,
     Preview,
+    ResizeConfirmation,
+    ResizePreview,
+    ResizeResult,
     SandboxDeadline,
     SandboxDetail,
     SandboxFork,
@@ -53,7 +57,7 @@ from zipbox._models import (
 )
 from zipbox._sse import SseMessage, SseParser
 
-VERSION = "0.6.0"
+VERSION = "0.7.0"
 DEFAULT_API_URL = "https://api.tribes.xyz"
 WORKSPACE = "/root/workspace"
 _USER_AGENT = f"zipbox-python/{VERSION}"
@@ -774,6 +778,7 @@ class Core:
         raw: bytes | None = None,
         stream: bool = False,
         accept: str = "application/json",
+        operation_id: str | None = None,
     ) -> Op[HttpResponse]:
         """Call a box route with its token; a 401 re-fetches the token once.
 
@@ -781,12 +786,14 @@ class Core:
         rung of one unsent ladder for the whole call, re-reads the box with
         ``reresolve`` and retries there, with no attempt ceiling.
         """
+        operation_id = operation_id or str(uuid.uuid4())
         refetched = False
         unsent_backoff = self._backoff()
         while True:
             target = yield from self.target(sandbox_id)
             hdrs = {
                 "authorization": f"Bearer {target.token}",
+                "zipbox-operation-id": operation_id,
                 "user-agent": _USER_AGENT,
                 "accept": accept,
             }
@@ -967,6 +974,7 @@ class Core:
         *,
         name: str | None = None,
         tier: str | None = None,
+        machine_size: MachineSize | None = None,
         ssh_public_key: str | None = None,
         mailbox: bool | None = None,
         private: bool | None = None,
@@ -982,6 +990,8 @@ class Core:
             body["name"] = name
         if tier is not None:
             body["tier"] = tier
+        if machine_size is not None:
+            body["machineSize"] = machine_size.to_json()
         if ssh_public_key is not None:
             body["sshPublicKey"] = ssh_public_key
         if mailbox is not None:
@@ -1017,6 +1027,7 @@ class Core:
         name: str,
         *,
         tier: str | None = None,
+        machine_size: MachineSize | None = None,
         ssh_public_key: str | None = None,
         mailbox: bool | None = None,
         private: bool | None = None,
@@ -1026,7 +1037,7 @@ class Core:
     ) -> Op[SandboxDetail]:
         """The live box with this name, resumed if paused; created with the options if
         there is none. The options apply only on create: a box that already has this
-        name is returned as it is, even when it differs (another tier, not private, no
+        name is returned as it is, even when it differs (another size, not private, no
         delete deadline)."""
         boxes = yield from self.list_sandboxes()
         for box in boxes:
@@ -1055,6 +1066,7 @@ class Core:
             yield from self.create(
                 name=name,
                 tier=tier,
+                machine_size=machine_size,
                 ssh_public_key=ssh_public_key,
                 mailbox=mailbox,
                 private=private,
@@ -1161,6 +1173,38 @@ class Core:
                 "unavailable", "unexpected response for GET /sandbox/:id/fork", retryable=False
             )
         return fork
+
+    def preview_resize(
+        self, sandbox_id: str, *, tier: str | None, machine_size: MachineSize | None
+    ) -> Op[ResizePreview]:
+        body: dict[str, object] = {}
+        if tier is not None:
+            body["tier"] = tier
+        if machine_size is not None:
+            body["machineSize"] = machine_size.to_json()
+        data = yield from self.control(
+            "POST", f"/sandbox/{quote(sandbox_id, safe='')}/resize/preview", body=body
+        )
+        try:
+            preview = ResizePreview.from_json(data)
+            if preview.sandbox_id != sandbox_id:
+                raise ValueError
+        except (KeyError, TypeError, ValueError) as exc:
+            raise ZipboxError("unavailable", "Invalid resize preview", retryable=False) from exc
+        return preview
+
+    def resize(self, sandbox_id: str, confirmation: ResizeConfirmation) -> Op[ResizeResult]:
+        self.forget(sandbox_id)
+        data = yield from self.control(
+            "POST", f"/sandbox/{quote(sandbox_id, safe='')}/resize", body=confirmation.to_json()
+        )
+        try:
+            result = ResizeResult.from_json(data)
+            if result.request_id != confirmation.request_id:
+                raise ValueError
+        except (KeyError, TypeError, ValueError) as exc:
+            raise ZipboxError("unavailable", "Invalid resize receipt", retryable=False) from exc
+        return result
 
     def lifecycle(self, sandbox_id: str, action: str, body: Any = None) -> Op[SandboxDetail | None]:
         """POST /sandbox/:id/<action>. The answer is the box's detail: its final state
@@ -1339,7 +1383,7 @@ class Core:
             try:
                 return (yield from self.lifecycle(sandbox_id, "resume"))
             except ZipboxError as error:
-                if error.code != "conflict":
+                if error.code != "conflict" or error.retryable:
                     raise
                 detail = yield from self.get_in_wait(sandbox_id)
                 if detail.status != "stopping":
@@ -1404,11 +1448,19 @@ class Core:
 
     # ---------------------------------------------------------------------- exec
 
-    def exec_events(self, sandbox_id: str, body: dict[str, Any]) -> StreamOp:
+    def exec_events(
+        self, sandbox_id: str, body: dict[str, Any], operation_id: str | None = None
+    ) -> StreamOp:
         """POST /exec and emit its events until exit. A stream that drops after the
         command started re-attaches from its last cursor (``command_events``)."""
         response = yield from self.box(
-            sandbox_id, "POST", "/exec", body=body, stream=True, accept="text/event-stream"
+            sandbox_id,
+            "POST",
+            "/exec",
+            body=body,
+            stream=True,
+            accept="text/event-stream",
+            operation_id=operation_id,
         )
         parser = SseParser()
         command_id: str | None = None
@@ -1437,9 +1489,11 @@ class Core:
             raise ZipboxError("unavailable", "The exec stream ended before the command exited.")
         yield from self.command_events(sandbox_id, command_id, cursor)
 
-    def exec(self, sandbox_id: str, body: dict[str, Any]) -> Op[ExecResult]:
+    def exec(
+        self, sandbox_id: str, body: dict[str, Any], operation_id: str | None = None
+    ) -> Op[ExecResult]:
         """Run a command to completion and collect its output."""
-        events = yield from collect(self.exec_events(sandbox_id, body))
+        events = yield from collect(self.exec_events(sandbox_id, body, operation_id))
         return result_from_events(events)
 
     def exec_background(self, sandbox_id: str, body: dict[str, Any]) -> Op[CommandInfo]:
@@ -1618,6 +1672,7 @@ class Core:
         target = yield from self.target(sandbox_id)
         chosen = label or f"p{port}"
         host = f"{chosen}.{target.host}"
+        operation_id = str(uuid.uuid4())
         backoff = self._backoff()
         while True:
             retry_after = 0.0
@@ -1627,6 +1682,7 @@ class Core:
                     exec_body(
                         ["tribes-caddy", "add", host, f"127.0.0.1:{port}", "--no-wait", "--preview"]
                     ),
+                    operation_id,
                 )
                 if result.exit_code == 0:
                     # The box names the URL it serves the preview at; one that names

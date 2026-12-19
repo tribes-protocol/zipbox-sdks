@@ -1,0 +1,66 @@
+{
+  "name": "sandboxes_resize_unplaceable",
+  "description": "No public host can hold this size.",
+  "call": {
+    "op": "sandboxes.resize",
+    "args": {
+      "id": "sbx_1",
+      "machineSize": {
+        "vcpus": 2,
+        "memMib": 4096,
+        "diskGb": 100
+      },
+      "expectedRevision": 2,
+      "priceVersion": 1,
+      "expectedMonthlyCents": 1400,
+      "requestId": "83eb8c82-077b-44b8-abf6-9a450ee11ab1",
+      "acknowledgeAllowance": true,
+      "confirmRestart": true
+    }
+  },
+  "exchanges": [
+    {
+      "request": {
+        "method": "POST",
+        "path": "/sandbox/sbx_1/resize",
+        "headers": {
+          "authorization": "Bearer zb_TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT",
+          "content-type": "application/json"
+        },
+        "body": {
+          "machineSize": {
+            "vcpus": 2,
+            "memMib": 4096,
+            "diskGb": 100
+          },
+          "expectedRevision": 2,
+          "priceVersion": 1,
+          "expectedMonthlyCents": 1400,
+          "requestId": "83eb8c82-077b-44b8-abf6-9a450ee11ab1",
+          "acknowledgeAllowance": true,
+          "confirmRestart": true
+        }
+      },
+      "response": {
+        "status": 409,
+        "body": {
+          "error": {
+            "code": "machine_size_unplaceable",
+            "message": "No public host can hold this size.",
+            "requestId": "req_test",
+            "retryable": false,
+            "retryAfterMs": null,
+            "docsUrl": "https://zipbox.ai/docs/errors#machine_size_unplaceable"
+          }
+        }
+      }
+    }
+  ],
+  "expect": {
+    "error": {
+      "code": "machine_size_unplaceable",
+      "status": 409,
+      "retryable": false
+    }
+  }
+}

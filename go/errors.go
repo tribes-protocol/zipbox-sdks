@@ -71,6 +71,15 @@ const (
 	CodeCopyFailed ErrorCode = "copy_failed"
 	// CodeStartFailed: the new box failed to boot.
 	CodeStartFailed ErrorCode = "start_failed"
+
+	// Resize refusals (409), neither retried.
+
+	// CodeMachineSizeUnplaceable: no public host could hold this size even empty. A
+	// smaller size may fit.
+	CodeMachineSizeUnplaceable ErrorCode = "machine_size_unplaceable"
+	// CodePricingRevisionStale: the quote was built under another pricing revision;
+	// review the fresh preview and ask again.
+	CodePricingRevisionStale ErrorCode = "pricing_revision_stale"
 )
 
 const docsErrorsURL = "https://zipbox.ai/docs/errors"
@@ -84,6 +93,8 @@ const docsErrorsURL = "https://zipbox.ai/docs/errors"
 //
 // A command that exits non-zero is a result, never an Error.
 type Error struct {
+	// Preview is the fresh quote on a stale confirmation.
+	Preview *ResizePreview `json:"preview,omitempty"`
 	// Code is the public error code.
 	Code ErrorCode `json:"code"`
 	// Status is the HTTP status, or 0 when the error did not come from a response.
@@ -163,7 +174,8 @@ func knownCode(code ErrorCode) bool {
 		CodeBoxKeyChanged, CodeTailnetNotConnected, CodeTailscaleUnavailableEgressLockdown,
 		CodeTailscaleRequiresUpdate, CodeBoxPrivateUnreachable, CodeNameTaken, CodeSourceUnsupported,
 		CodeSourceBusy, CodePauseRequired, CodeRequiresInteractive, CodeIdempotencyMismatch,
-		CodeSourceGone, CodeIdentityReused, CodeCopyFailed, CodeStartFailed:
+		CodeSourceGone, CodeIdentityReused, CodeCopyFailed, CodeStartFailed,
+		CodeMachineSizeUnplaceable, CodePricingRevisionStale:
 		return true
 	}
 	return false
@@ -209,12 +221,13 @@ func newError(code ErrorCode, message string) *Error {
 }
 
 type envelopeBody struct {
-	Code         ErrorCode `json:"code"`
-	Message      string    `json:"message"`
-	RequestID    string    `json:"requestId"`
-	Retryable    *bool     `json:"retryable"`
-	RetryAfterMs *int64    `json:"retryAfterMs"`
-	DocsURL      string    `json:"docsUrl"`
+	Preview      *ResizePreview `json:"preview"`
+	Code         ErrorCode      `json:"code"`
+	Message      string         `json:"message"`
+	RequestID    string         `json:"requestId"`
+	Retryable    *bool          `json:"retryable"`
+	RetryAfterMs *int64         `json:"retryAfterMs"`
+	DocsURL      string         `json:"docsUrl"`
 }
 
 // errorFromResponse classifies a non-2xx response. An `{error: {code, …}}` body
@@ -234,6 +247,7 @@ func errorFromResponse(resp *http.Response, body []byte) *Error {
 			}
 			zerr := &Error{
 				Code:       env.Code,
+				Preview:    env.Preview,
 				Status:     resp.StatusCode,
 				Message:    env.Message,
 				RequestID:  env.RequestID,

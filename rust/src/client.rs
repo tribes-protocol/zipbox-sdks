@@ -39,6 +39,8 @@ const USER_AGENT: &str = concat!("zipbox-sdk-rust/", env!("CARGO_PKG_VERSION"));
 #[derive(Clone)]
 pub struct Zipbox {
     pub(crate) inner: Arc<Inner>,
+    // Set only on a preview's private clone, across all of its attempts.
+    pub(crate) operation_id: Option<uuid::Uuid>,
 }
 
 impl std::fmt::Debug for Zipbox {
@@ -341,6 +343,7 @@ impl ZipboxBuilder {
                 .map_err(Error::transport)?,
         };
         Ok(Zipbox {
+            operation_id: None,
             inner: Arc::new(Inner {
                 http,
                 base_url: base_url.trim_end_matches('/').to_string(),
@@ -377,7 +380,7 @@ impl Zipbox {
         ZipboxBuilder::default()
     }
 
-    /// Box lifecycle: create, list, get, pause, resume, restart, delete, tier.
+    /// Box lifecycle: create, list, get, pause, resume, restart, resize, delete.
     pub fn sandboxes(&self) -> Sandboxes {
         Sandboxes {
             client: self.clone(),
@@ -667,6 +670,11 @@ impl Zipbox {
     ) -> Result<Response> {
         let retry = method == Method::GET;
         let mut headers = HeaderMap::new();
+        let operation_id = self.operation_id.unwrap_or_else(uuid::Uuid::new_v4);
+        headers.insert(
+            "zipbox-operation-id",
+            HeaderValue::from_str(&operation_id.to_string()).expect("uuid is a valid header"),
+        );
         if let Some(accept) = accept {
             headers.insert(ACCEPT, HeaderValue::from_static(accept));
         }

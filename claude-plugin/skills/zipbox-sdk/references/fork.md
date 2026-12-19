@@ -10,6 +10,8 @@ A fork makes a new box from a consistent capture of another box's disk. The new 
 
 A fork copies the **disk**, not the running machine: RAM, running processes, open connections, terminal sessions and unsaved editor buffers are not copied. The new box boots fresh, and whatever starts on boot starts there too.
 
+A fork creates a new box at standard prices. The source keeps its rate and any grandfathered disk allowance. A public fork from a disk over 300 GB is refused before the source changes.
+
 ## Fork a box
 
 Name the new box and say what may happen to the source. `pause_and_resume` lets a running source pause for its capture and resume right after; `require_paused` refuses a running source with `409 pause_required` and touches nothing. A paused source stays paused either way.

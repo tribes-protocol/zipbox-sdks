@@ -96,7 +96,7 @@ for (i, job) in jobs.iter().enumerate() {
 # look the box up by name
 zipbox sandbox get worker-07
 # no box yet: create it (a deleted box's name comes back)
-zipbox sandbox create --name worker-07 --tier s
+zipbox sandbox create --name worker-07 --size s
 ```
 
 #### curl

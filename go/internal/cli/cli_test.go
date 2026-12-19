@@ -102,6 +102,9 @@ func fakeZipboxAccount(t *testing.T, account string) *httptest.Server {
 		io.WriteString(w, reply+"}")
 	})
 	mux.HandleFunc("/exec", auth(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Zipbox-Client") != "cli" || r.Header.Get("Zipbox-Operation-Id") == "" {
+			t.Error("missing CLI work attribution")
+		}
 		var body map[string]any
 		json.NewDecoder(r.Body).Decode(&body)
 		w.Header().Set("Content-Type", "text/event-stream")

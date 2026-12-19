@@ -1,0 +1,66 @@
+{
+  "name": "sandboxes_resize_allowance",
+  "description": "A restart confirmation does not waive free disk.",
+  "call": {
+    "op": "sandboxes.resize",
+    "args": {
+      "id": "sbx_1",
+      "machineSize": {
+        "vcpus": 2,
+        "memMib": 4096,
+        "diskGb": 100
+      },
+      "expectedRevision": 2,
+      "priceVersion": 1,
+      "expectedMonthlyCents": 1400,
+      "requestId": "83eb8c82-077b-44b8-abf6-9a450ee11ab1",
+      "acknowledgeAllowance": false,
+      "confirmRestart": true
+    }
+  },
+  "exchanges": [
+    {
+      "request": {
+        "method": "POST",
+        "path": "/sandbox/sbx_1/resize",
+        "headers": {
+          "authorization": "Bearer zb_TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT",
+          "content-type": "application/json"
+        },
+        "body": {
+          "machineSize": {
+            "vcpus": 2,
+            "memMib": 4096,
+            "diskGb": 100
+          },
+          "expectedRevision": 2,
+          "priceVersion": 1,
+          "expectedMonthlyCents": 1400,
+          "requestId": "83eb8c82-077b-44b8-abf6-9a450ee11ab1",
+          "acknowledgeAllowance": false,
+          "confirmRestart": true
+        }
+      },
+      "response": {
+        "status": 400,
+        "body": {
+          "error": {
+            "code": "invalid_request",
+            "message": "A restart confirmation does not waive free disk.",
+            "requestId": "req_test",
+            "retryable": false,
+            "retryAfterMs": null,
+            "docsUrl": "https://zipbox.ai/docs/errors#invalid_request"
+          }
+        }
+      }
+    }
+  ],
+  "expect": {
+    "error": {
+      "code": "invalid_request",
+      "status": 400,
+      "retryable": false
+    }
+  }
+}

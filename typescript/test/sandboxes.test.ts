@@ -12,7 +12,7 @@ const READY_DETAIL = {
   ipv6: '2a01::1',
   status: 'running',
   tier: 's',
-  pendingTier: null,
+  pendingResize: null,
   isArchived: false,
   cpuPct: 0,
   memPct: 0,
@@ -374,6 +374,22 @@ describe('pause and resume', () => {
     await run(new Zipbox({ apiKey: API_KEY, fetch: scripted(answers, sent) }))
     return sent
   }
+
+  it.each(['pause', 'stop', 'restart', 'resume'] as const)(
+    '%s preserves the retry instruction when a resize is pending',
+    async (action) => {
+      const message =
+        'Another operation is in progress on this box. Wait for it to finish, then retry the same request.'
+      const error = { code: 'conflict', retryable: true, message }
+      const sent: SentRequest[] = []
+      const zb = new Zipbox({
+        apiKey: API_KEY,
+        fetch: scripted([{ status: 409, body: { error } }], sent)
+      })
+      await expect(zb.sandboxes[action]('sbx_1')).rejects.toMatchObject({ ...error, status: 409 })
+      expect(sent).toHaveLength(1)
+    }
+  )
 
   it('stop sends exactly what pause sends, and returns the same box', async () => {
     const answers = (): { body: unknown }[] => [{ body: PAUSED }]

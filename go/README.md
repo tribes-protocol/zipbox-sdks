@@ -33,11 +33,42 @@ fmt.Print(res.Stdout)
 
 A runnable version is in [`../examples/go/quickstart`](../examples/go/quickstart).
 
+## Choose a size and preview a resize
+
+Use a preset or exact dimensions on creation. The helper takes vCPUs, GiB of RAM
+and total disk GB. For a preset with a specific disk, use `zipbox.PresetSize("m", 80)` (returns a size and an error).
+A preset alone starts with 20 GB and keeps the current disk on resize.
+
+```go
+size := zipbox.NewMachineSize(3, 4, 80)
+opts := zipbox.CreateOptions{MachineSize: &size}
+box, err := c.Sandboxes.Create(ctx, opts)
+if err != nil { return err }
+preview, err := box.PreviewResize(ctx, zipbox.ResizeTarget{Tier: "m"})
+if err != nil { return err }
+```
+
+To preview explicit dimensions, pass `zipbox.ResizeTarget{MachineSize: &size}` as the target.
+CPU and RAM can move in either direction. Disk only grows. Show both sizes, rates
+and the cost breakdown from the preview. Stop on a no-op. If `Restarts`
+is true, ask before restarting. Files stay and running programs stop. If `Starts`
+is true, the box is not running, so ask “Resize and start
+this box at this rate? It is not running now and bills once it starts.” Ask separately
+before permanently giving up grandfathered free disk. Even a CPU-only change can
+end that benefit. Call `box.Resize(ctx, confirmation)` with a `ResizeConfirmation`
+only after approval. Copy the resolved size, revision, price version and full
+monthly cents. Set `ConfirmRestart` to `Restarts`.
+Keep one UUID per operation and reuse it for identical retries.
+On `pricing_revision_stale`, show the fresh preview and ask again. For
+`machine_size_unplaceable`, choose another size.
+See the [interactive examples](https://zipbox.ai/docs/examples#resize-a-box) and
+[confirmation fields](https://zipbox.ai/docs/http-api#preview-and-confirm-a-resize).
+
 ## The surface
 
 - `c.Sandboxes`: `Create(ctx, CreateOptions)`, `GetOrCreate(ctx, name, CreateOptions)`,
   `List`, `Get`, `Pause`, `Resume`, `Restart`, `CancelTransition`, `Delete(ctx, id)` (returns once the box is gone; `WithoutWait()` to skip),
-  `SetTier`, `SetDeadline(ctx, id, DeadlineOptions)`, `ClearDeadline(ctx, id)`, `WaitReady`,
+  `PreviewResize`, `Resize`, `SetDeadline(ctx, id, DeadlineOptions)`, `ClearDeadline(ctx, id)`, `WaitReady`,
   `Fork(ctx, sourceID, ForkOptions)`, `GetFork(ctx, childID)`.
   `c.Sandbox(id)` returns a handle without a call.
 - Delete deadline: `CreateOptions{TTLSeconds: 3600}` (or `DeleteAt: time.Now().Add(time.Hour)`,
@@ -54,7 +85,7 @@ A runnable version is in [`../examples/go/quickstart`](../examples/go/quickstart
   Pause lands. `Stop` and `Start` are aliases of `Pause` and `Resume`: the same request and
   the same result.
 - Box handle: `Refresh`, `WaitReady`, `Pause`, `Resume` (aliases `Stop`, `Start`), `Restart`,
-  `CancelTransition`, `SetTier`, `SetDeadline`, `ClearDeadline`, `Delete`,
+  `CancelTransition`, `PreviewResize`, `Resize`, `SetDeadline`, `ClearDeadline`, `Delete`,
   `Fork(ctx, ForkOptions)`, `ForkStatus`,
   `Exec`, `ExecArgv`, `ExecStream`, `ExecStreamArgv`, `ExecBackground`,
   `ExecBackgroundArgv`, `RunCode`, `Logs(LogOptions{Since, Lines, Unit})`, `SSHInfo`,
@@ -99,7 +130,8 @@ backoff ladder; an API without `/wait` is polled instead). It returns on `ready`
 box, `awaits_tailnet`, and raises on the rest, never retryable: paused `box_not_running`, a
 failed start `start_failed`, deleting or gone `conflict`. `Pause` waits the same way for
 `paused`; a box that reads running again (the Pause was cancelled) is `conflict`. Rows carry `Phase` and `AllowedActions`; a `SandboxDetail` also carries `Readiness`.
-One retry rule: an error is retried when its `retryable` is true.
+Reads, `Create` and `Fork` are retried when the error's `retryable` is true. Any other call raises the
+error: wait, then call it again.
 
 A created box's `BaseURL` moves once, from its boot address to `box--<name>`, a few minutes
 after create, and the SDK follows it: a box call or PTY dial that fails before anything was
@@ -139,7 +171,7 @@ zipbox private on demo
 ```
 
 Commands: `login [--with-key]`, `logout`, `whoami`,
-`sandbox {create,list,get,pause,resume,restart,cancel,delete,tier}` (`stop` and `start` are
+`sandbox {create,list,get,pause,resume,restart,cancel,delete,resize}` (`stop` and `start` are
 aliases of `pause` and `resume`), `fork`, `exec`, `run`,
 `files {ls,cat,put,get,rm,mkdir,mv}`, `shell`, `ssh`, `preview` (`preview rm`),
 `tailscale {connect,status,disconnect}`, `private {on,off}`,
@@ -181,6 +213,11 @@ stdin, never from an argument, and is sealed to the new box once it runs.
 | `private on/off`       | `{"id", "private"}`                                       |
 | `whoami`, `login`      | `{"userId", "username", "imageUrl", "apiKey": {…}}`       |
 | errors (stderr)        | `{"error": {"code", "message", "docsUrl", …}}`            |
+
+Create with `zipbox sandbox create --size s` or `--vcpus 3 --mem 4 --disk 80`.
+`zipbox sandbox resize demo --size m --preview --json` only reads the quote.
+Omit `--preview` to confirm interactively. [Unattended use](https://zipbox.ai/docs/cli#choose-a-size-and-confirm-a-resize)
+requires approved quote fields, a request ID and explicit consent flags.
 
 ## Development
 

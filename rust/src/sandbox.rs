@@ -16,8 +16,9 @@ use crate::pty::PtyClient;
 use crate::tailscale::Tailscale;
 use crate::types::{
     DeadlineOptions, DeleteOptions, ExecEvent, ExecOptions, ExecRecord, ExecRequestBody,
-    ExecResult, ForkOptions, Language, LogOptions, OutputStream, Preview, SandboxDeadline,
-    SandboxDetail, SandboxFork, SshInfo, TransitionCancelOutcome,
+    ExecResult, ForkOptions, Language, LogOptions, OutputStream, Preview, ResizeConfirmation,
+    ResizePreview, ResizeResult, ResizeTarget, SandboxDeadline, SandboxDetail, SandboxFork,
+    SshInfo, TransitionCancelOutcome,
 };
 
 /// Captures the desktop (`:10`) with ffmpeg's x11grab, which the platform image
@@ -132,9 +133,17 @@ impl Sandbox {
         self.client.sandboxes().delete_with(&self.id, options).await
     }
 
-    /// Moves the box to another tier (`xs` … `xxl`).
-    pub async fn set_tier(&self, tier: &str) -> Result<()> {
-        self.client.sandboxes().set_tier(&self.id, tier).await
+    /// Read the server quote for this box.
+    pub async fn preview_resize(&self, target: ResizeTarget) -> Result<ResizePreview> {
+        self.client
+            .sandboxes()
+            .preview_resize(&self.id, target)
+            .await
+    }
+
+    /// Submit a reviewed change.
+    pub async fn resize(&self, confirmation: &ResizeConfirmation) -> Result<ResizeResult> {
+        self.client.sandboxes().resize(&self.id, confirmation).await
     }
 
     /// Sets or moves the box's delete deadline (see
@@ -406,9 +415,10 @@ impl Previews {
             self.sandbox.client.inner.retry_base_delay,
             self.sandbox.client.inner.retry_max_delay,
         );
+        let mut sandbox = self.sandbox.clone();
+        sandbox.client.operation_id = Some(uuid::Uuid::new_v4());
         loop {
-            let retry_after = match self
-                .sandbox
+            let retry_after = match sandbox
                 .exec_argv(vec![
                     "tribes-caddy".into(),
                     "add".into(),

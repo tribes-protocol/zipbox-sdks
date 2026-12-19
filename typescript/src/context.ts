@@ -3,6 +3,9 @@ import type { DirectDialer } from './direct.js'
 import { ZipboxError } from './errors.js'
 import {
   isRecord,
+  isResizePreview,
+  isResizeResult,
+  isResizeConfirmation,
   isSandboxDeadline,
   isSandboxDetail,
   isTransitionCancelResult,
@@ -15,7 +18,10 @@ import type {
   DeleteSandboxOptions,
   SandboxDeadline,
   SandboxDetail,
-  SandboxTier,
+  ResizeConfirmation,
+  ResizePreview,
+  ResizeTarget,
+  ResizeResult,
   SetDeadlineOptions,
   TransitionCancelOutcome,
   WebSocketConstructor
@@ -299,7 +305,9 @@ async function sendResume(
     try {
       return await lifecycle(ctx, id, 'resume', signal)
     } catch (error) {
-      if (!(error instanceof ZipboxError) || error.code !== 'conflict') throw error
+      // A retryable resize refusal must reach the caller even when the box reads stopping.
+      if (!(error instanceof ZipboxError) || error.code !== 'conflict' || error.retryable)
+        throw error
       let detail = await readDetailInWait(ctx, id, signal)
       if (detail.status !== 'stopping') {
         // A second conflict after a pause was waited out: the box came back by itself,
@@ -334,9 +342,9 @@ export async function resumeBox(
 }
 
 /**
- * Cancel the box's state change in flight (a stop, a start, a restart, a tier
- * change, a delete that keeps a copy). Not retried: a refusal (`conflict`, past the
- * point of no return) is raised with the server's reason.
+ * Cancel the box's state change in flight (a pause, a resume, a restart or a
+ * resize). Not retried: a refusal (`conflict`, past the point of no return) is
+ * raised with the server's reason.
  */
 export async function cancelTransition(
   ctx: ClientContext,
@@ -357,19 +365,69 @@ export async function cancelTransition(
   return body.outcome
 }
 
-export async function setTier(
+export async function previewResize(
   ctx: ClientContext,
   id: string,
-  tier: SandboxTier,
+  target: ResizeTarget,
   signal?: AbortSignal
-): Promise<void> {
-  ctx.boxes.invalidate(id)
-  await ctx.api.request({
+): Promise<ResizePreview> {
+  const { tier, machineSize } = target
+  const response = await ctx.api.request({
     method: 'POST',
-    path: boxPath(id, '/tier'),
-    body: { json: { tier } },
+    path: boxPath(id, '/resize/preview'),
+    body: { json: { tier, machineSize } },
     signal
   })
+  return readJson(
+    response,
+    (v): v is ResizePreview => isResizePreview(v) && v.sandboxId === id,
+    'POST /sandbox/:id/resize/preview'
+  )
+}
+
+export async function resizeBox(
+  ctx: ClientContext,
+  id: string,
+  confirmation: ResizeConfirmation,
+  signal?: AbortSignal
+): Promise<ResizeResult> {
+  if (!isResizeConfirmation(confirmation)) {
+    throw new ZipboxError({
+      code: 'invalid_request',
+      message: 'A complete resize confirmation is required'
+    })
+  }
+  const {
+    machineSize,
+    expectedRevision,
+    priceVersion,
+    expectedMonthlyCents,
+    requestId,
+    acknowledgeAllowance,
+    confirmRestart
+  } = confirmation
+  ctx.boxes.invalidate(id)
+  const response = await ctx.api.request({
+    method: 'POST',
+    path: boxPath(id, '/resize'),
+    body: {
+      json: {
+        machineSize,
+        expectedRevision,
+        priceVersion,
+        expectedMonthlyCents,
+        requestId,
+        acknowledgeAllowance,
+        confirmRestart
+      }
+    },
+    signal
+  })
+  return readJson(
+    response,
+    (v): v is ResizeResult => isResizeResult(v) && v.requestId === requestId,
+    'POST /sandbox/:id/resize'
+  )
 }
 
 export async function setPrivate(

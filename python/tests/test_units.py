@@ -10,6 +10,7 @@ import time
 from collections.abc import Iterator
 from datetime import datetime, timedelta, timezone
 from typing import Any
+from uuid import UUID
 
 import httpx
 import pytest
@@ -606,8 +607,10 @@ def test_preview_pending_beyond30_seconds_uses_same_operation(
     core = Core(resolve_config("key", "https://api.test", 0))
     core._targets["box"] = BoxTarget("https://box--demo.zbox.sh", "bt")
     calls: list[dict[str, Any]] = []
+    operation_ids: set[UUID] = set()
 
-    def execute(_box: str, body: dict[str, Any]) -> Any:
+    def execute(_box: str, body: dict[str, Any], operation_id: str) -> Any:
+        operation_ids.add(UUID(operation_id))
         calls.append(body)
         if False:
             yield None
@@ -633,6 +636,7 @@ def test_preview_pending_beyond30_seconds_uses_same_operation(
     assert completed.value.value.url == "https://web.demo.zbox.sh"
     argv = ["tribes-caddy", "add", "web.demo.zbox.sh", "127.0.0.1:4000", "--no-wait", "--preview"]
     assert calls == [{"argv": argv}] * 17
+    assert len(operation_ids) == 1
 
 
 def _preview_core(
@@ -641,7 +645,7 @@ def _preview_core(
     core = Core(resolve_config("key", "https://api.test", 0))
     core._targets["box"] = BoxTarget("https://box--demo.zbox.sh", "bt")
 
-    def execute(_box: str, body: dict[str, Any]) -> Any:
+    def execute(_box: str, body: dict[str, Any], _operation_id: str | None = None) -> Any:
         calls.append(body)
         if False:
             yield None

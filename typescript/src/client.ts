@@ -13,7 +13,8 @@ import {
   requestResume,
   resumeBox,
   setDeadline,
-  setTier,
+  previewResize,
+  resizeBox,
   waitUntilReady
 } from './context.js'
 import { currentRuntime, DirectDialer, dialsDirect, PROXY_VARIABLES } from './direct.js'
@@ -37,11 +38,15 @@ import type {
   DeleteSandboxOptions,
   ForkSandboxOptions,
   JsonObject,
+  MachineSize,
   SandboxDeadline,
   SandboxDetail,
   SandboxFork,
   SandboxInfo,
-  SandboxTier,
+  ResizeConfirmation,
+  ResizePreview,
+  ResizeTarget,
+  ResizeResult,
   SetDeadlineOptions,
   TransitionCancelOutcome,
   ZipboxOptions
@@ -80,9 +85,10 @@ export class Sandboxes {
    * deadline; pass a signal to stop waiting (the box keeps booting).
    */
   async create(options: CreateSandboxOptions = {}): Promise<Sandbox> {
-    const body: Record<string, string | number | boolean> = {}
+    const body: Record<string, string | number | boolean | MachineSize> = {}
     if (options.name !== undefined) body.name = options.name
     if (options.tier !== undefined) body.tier = options.tier
+    if (options.machineSize !== undefined) body.machineSize = options.machineSize
     if (options.sshPublicKey !== undefined) body.sshPublicKey = options.sshPublicKey
     if (options.mailbox !== undefined) body.mailbox = options.mailbox
     if (options.private !== undefined) body.private = options.private
@@ -123,10 +129,10 @@ export class Sandboxes {
    * The box with this name, resumed if it was paused, or a new one created with
    * `options`. Use it to reuse an environment across runs.
    *
-   * The options (tier, SSH key, mailbox, private, image, delete deadline) apply only
+   * The options (preset or size, SSH key, mailbox, private, image, delete deadline) apply only
    * when a box is created. A box that already has this name is returned as it is,
-   * even when it differs (another tier, not private, no deadline): that is not an
-   * error and nothing is resized or armed. Check `box.tier` and call `setTier`, or
+   * even when it differs (another size or no deadline): that is not an
+   * error and nothing is resized or armed. Check the committed size and call `previewResize`, or
    * `setDeadline`, if it matters.
    */
   async getOrCreate(
@@ -208,8 +214,8 @@ export class Sandboxes {
   }
 
   /**
-   * Cancel the box's state change in flight - a pause, a resume, a restart, a tier
-   * change - and return it to where it was. Returns what happened: `cleared` (it is
+   * Cancel the box's state change in flight - a pause, a resume, a restart, a
+   * resize - and return it to where it was. Returns what happened: `cleared` (it is
    * back already), `cancelling` (the host's abort is on its way) or `none` (nothing
    * was in flight). Past the point of no return it raises `conflict` with the reason.
    */
@@ -251,9 +257,22 @@ export class Sandboxes {
     return deleteBox(this.ctx, id, options)
   }
 
-  /** Move a box to another tier. */
-  setTier(id: string, tier: SandboxTier, options: CallOptions = {}): Promise<void> {
-    return setTier(this.ctx, id, tier, options.signal)
+  /** Read the price and consequences before asking the owner. */
+  previewResize(
+    id: string,
+    target: ResizeTarget,
+    options: CallOptions = {}
+  ): Promise<ResizePreview> {
+    return previewResize(this.ctx, id, target, options.signal)
+  }
+
+  /** Submit an explicit confirmation once. Retry only the identical body with the same ID. */
+  resize(
+    id: string,
+    confirmation: ResizeConfirmation,
+    options: CallOptions = {}
+  ): Promise<ResizeResult> {
+    return resizeBox(this.ctx, id, confirmation, options.signal)
   }
 
   /**

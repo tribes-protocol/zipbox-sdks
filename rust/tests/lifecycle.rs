@@ -420,12 +420,14 @@ async fn not_ready_reads_and_lifecycle_calls_drop_cached_access() {
         ("GET", "/sandbox/sbx_1"),
         ("POST", "/sandbox/sbx_1/pause"),
         ("POST", "/sandbox/sbx_1/reset"),
-        ("POST", "/sandbox/sbx_1/tier"),
+        ("POST", "/sandbox/sbx_1/resize"),
     ] {
         exchanges.push(exchange("GET", "/sandbox/sbx_1", ready_row(&api.base)));
         exchanges.push(exec_exchange());
         let answer = if method == "GET" || path.ends_with("/pause") {
             paused.clone()
+        } else if path.ends_with("/resize") {
+            json!({"requestId":"r","status":"pending","machineSize":{"vcpus":1,"memMib":2048,"diskGb":20}})
         } else {
             json!({})
         };
@@ -437,13 +439,26 @@ async fn not_ready_reads_and_lifecycle_calls_drop_cached_access() {
     api.serve(listener);
     let zb = client(&api.base);
     let mut sandbox = zb.sandbox("sbx_1");
-    for step in ["refresh", "pause", "restart", "set_tier"] {
+    for step in ["refresh", "pause", "restart", "resize"] {
         sandbox.exec("true").await.unwrap();
         match step {
             "refresh" => sandbox.refresh().await.map(|_| ()).unwrap(),
             "pause" => sandbox.pause().await.map(|_| ()).unwrap(),
             "restart" => sandbox.restart().await.unwrap(),
-            _ => sandbox.set_tier("m").await.unwrap(),
+            _ => {
+                sandbox
+                    .resize(&zipbox::ResizeConfirmation {
+                        machine_size: zipbox::MachineSize::new(1, 2, 20),
+                        request_id: "r".into(),
+                        expected_revision: 0,
+                        price_version: 1,
+                        expected_monthly_cents: 500,
+                        confirm_restart: true,
+                        acknowledge_allowance: false,
+                    })
+                    .await
+                    .unwrap();
+            }
         }
         let err = sandbox.exec("true").await.unwrap_err();
         assert_eq!(err.code, ErrorCode::BoxNotRunning, "{step}");

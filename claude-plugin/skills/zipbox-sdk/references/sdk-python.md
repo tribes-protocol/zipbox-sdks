@@ -81,25 +81,26 @@ No request has a timeout. To bound one, pass your own `http_client=httpx.Client(
 
 ## Boxes
 
-| Method                                                                                                                                           | Returns                                                                          |
-| ------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------- |
-| `zb.sandboxes.create(name=None, tier=None, ssh_public_key=None, mailbox=None, private=None, image_url=None, delete_at=None, ttl_seconds=None)`   | `Sandbox`, ready (with `private`, running)                                       |
-| `zb.sandboxes.get_or_create(name, tier=None, ssh_public_key=None, mailbox=None, private=None, image_url=None, delete_at=None, ttl_seconds=None)` | `Sandbox`                                                                        |
-| `zb.sandboxes.wait_ready(id)`                                                                                                                    | `Sandbox`, ready (private and not joined: running)                               |
-| `zb.sandboxes.list()`                                                                                                                            | `list[SandboxInfo]`                                                              |
-| `zb.sandboxes.get(id)`                                                                                                                           | `Sandbox`                                                                        |
-| `zb.sandboxes.pause(id)`                                                                                                                         | `Sandbox`, paused                                                                |
-| `zb.sandboxes.resume(id)`                                                                                                                        | `Sandbox`, ready                                                                 |
-| `zb.sandboxes.stop(id)` / `start(id)`                                                                                                            | aliases of `pause` / `resume`: the same request and result                       |
-| `zb.sandboxes.restart(id)`                                                                                                                       | `None`                                                                           |
-| `zb.sandboxes.cancel_transition(id)`                                                                                                             | `"cleared"` / `"cancelling"` / `"none"` (`conflict` past the point of no return) |
-| `zb.sandboxes.fork(id, name=, source_policy=, private=None, tailscale_auth_key=None, wait=True)`                                                 | `Sandbox`: the new box, ready (private: running; `wait=False`: as accepted)      |
-| `zb.sandboxes.get_fork(id)`                                                                                                                      | `SandboxFork` of the new box `id`                                                |
-| `zb.sandboxes.set_tier(id, tier)`                                                                                                                | `None`                                                                           |
-| `zb.sandboxes.delete(id, wait=True)`                                                                                                             | `None`                                                                           |
-| `zb.sandboxes.set_deadline(id, delete_at=None, ttl_seconds=None)`                                                                                | `SandboxDeadline(delete_at)`                                                     |
-| `zb.sandboxes.clear_deadline(id)`                                                                                                                | `SandboxDeadline`, both `None`                                                   |
-| `zb.sandbox(id)`                                                                                                                                 | `Sandbox` handle, no network call                                                |
+| Method                                                                                                                                                              | Returns                                                                          |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| `zb.sandboxes.create(name=None, tier=None, machine_size=None, ssh_public_key=None, mailbox=None, private=None, image_url=None, delete_at=None, ttl_seconds=None)`   | `Sandbox`, ready (with `private`, running)                                       |
+| `zb.sandboxes.get_or_create(name, tier=None, machine_size=None, ssh_public_key=None, mailbox=None, private=None, image_url=None, delete_at=None, ttl_seconds=None)` | `Sandbox`                                                                        |
+| `zb.sandboxes.wait_ready(id)`                                                                                                                                       | `Sandbox`, ready (private and not joined: running)                               |
+| `zb.sandboxes.list()`                                                                                                                                               | `list[SandboxInfo]`                                                              |
+| `zb.sandboxes.get(id)`                                                                                                                                              | `Sandbox`                                                                        |
+| `zb.sandboxes.pause(id)`                                                                                                                                            | `Sandbox`, paused                                                                |
+| `zb.sandboxes.resume(id)`                                                                                                                                           | `Sandbox`, ready                                                                 |
+| `zb.sandboxes.stop(id)` / `start(id)`                                                                                                                               | aliases of `pause` / `resume`: the same request and result                       |
+| `zb.sandboxes.restart(id)`                                                                                                                                          | `None`                                                                           |
+| `zb.sandboxes.cancel_transition(id)`                                                                                                                                | `"cleared"` / `"cancelling"` / `"none"` (`conflict` past the point of no return) |
+| `zb.sandboxes.fork(id, name=, source_policy=, private=None, tailscale_auth_key=None, wait=True)`                                                                    | `Sandbox`: the new box, ready (private: running; `wait=False`: as accepted)      |
+| `zb.sandboxes.get_fork(id)`                                                                                                                                         | `SandboxFork` of the new box `id`                                                |
+| `zb.sandboxes.preview_resize(id, tier=None, machine_size=None)`                                                                                                     | `ResizePreview`                                                                  |
+| `zb.sandboxes.resize(id, confirmation)`                                                                                                                             | `ResizeResult`                                                                   |
+| `zb.sandboxes.delete(id, wait=True)`                                                                                                                                | `None`                                                                           |
+| `zb.sandboxes.set_deadline(id, delete_at=None, ttl_seconds=None)`                                                                                                   | `SandboxDeadline(delete_at)`                                                     |
+| `zb.sandboxes.clear_deadline(id)`                                                                                                                                   | `SandboxDeadline`, both `None`                                                   |
+| `zb.sandbox(id)`                                                                                                                                                    | `Sandbox` handle, no network call                                                |
 
 Every wait (`create`, `get_or_create`, `wait_ready`, `resume`, `fork`) waits on `GET /sandbox/:id/wait?until=ready`, which the server answers as soon as the box's [`readiness`](https://zipbox.ai/docs/http-api.md#status-phase-and-readiness) is no longer `settling`, so it returns the moment the box is up; a held answer that is still `settling` is asked again at once, with no deadline, and a read that fails with a retryable error waits on the poll ladder. An API older than `/wait` is polled on `GET /sandbox/:id` instead. `pause` waits the same way with `until=paused`, and only when the server did not answer with the paused box already; a box that reads running again (its pause was cancelled) raises `conflict`. The wait returns on `ready`, or on `awaits_tailnet` for a private box, and raises on the rest, never retryable: paused `box_not_running`, a failed start `start_failed`, deleting or gone `conflict`. A box call on a private box that has not joined a tailnet raises `tailnet_not_connected`. Every row carries `phase` and `allowed_actions`; a detail also carries `readiness`. Against a control plane that does not send `readiness` yet, the SDK reads `ready` and `status` as before.
 
@@ -113,7 +114,7 @@ A created box's `base_url` changes once, a few minutes after create: from its bo
 box = zb.sandboxes.get_or_create("ci-runner", tier="l", mailbox=True)
 ```
 
-A `Sandbox` has `id`, `info` (the last `SandboxDetail` read), `refresh()`, `wait_ready()`, `pause()` / `resume()` (each returns the new `SandboxDetail`; `stop()` / `start()` are aliases) / `restart()` / `cancel_transition()` / `set_tier(tier)` / `delete()`, `set_deadline(…)` / `clear_deadline()`, `fork(name=, source_policy=, …)` / `fork_status()`, and the methods below.
+A `Sandbox` has `id`, `info` (the last `SandboxDetail` read), `refresh()`, `wait_ready()`, `pause()` / `resume()` (each returns the new `SandboxDetail`; `stop()` / `start()` are aliases) / `restart()` / `cancel_transition()` / `preview_resize(tier=, machine_size=)` / `resize(confirmation)` / `delete()`, `set_deadline(…)` / `clear_deadline()`, `fork(name=, source_policy=, …)` / `fork_status()`, and the methods below.
 
 ### Fork
 
@@ -136,6 +137,36 @@ print(job.info.delete_at)  # '2026-12-04T13:00:00.000Z'
 job.set_deadline(delete_at=datetime.now(timezone.utc) + timedelta(hours=2))
 job.clear_deadline()
 ```
+
+## Choose a size and preview a resize
+
+Use a preset or exact dimensions on creation. The helper takes vCPUs, GiB of RAM
+and total disk GB. For a preset with a specific disk, use `preset_size("m", 80)`.
+A preset alone starts with 20 GB and keeps the current disk on resize.
+
+```python
+from zipbox import machine_size
+
+size = machine_size(3, 4, 80)
+box = zb.sandboxes.create(machine_size=size)
+preview = box.preview_resize(tier="m")
+```
+
+To preview explicit dimensions, pass `machine_size=size` as the target.
+CPU and RAM can move in either direction. Disk only grows. Show both sizes, rates
+and the cost breakdown from the preview. Stop on a no-op. If `restarts`
+is true, ask before restarting. Files stay and running programs stop. If `starts`
+is true, the box is not running, so ask “Resize and start
+this box at this rate? It is not running now and bills once it starts.” Ask separately
+before permanently giving up grandfathered free disk. Even a CPU-only change can
+end that benefit. Call `box.resize(confirmation)` with a `ResizeConfirmation`
+only after approval. Copy the resolved size, revision, price version and full
+monthly cents. Set `confirm_restart` to `restarts`.
+Keep one UUID per operation and reuse it for identical retries.
+On `pricing_revision_stale`, show the fresh preview and ask again. For
+`machine_size_unplaceable`, choose another size.
+See the [interactive examples](https://zipbox.ai/docs/examples.md#resize-a-box) and
+[confirmation fields](https://zipbox.ai/docs/http-api.md#preview-and-confirm-a-resize).
 
 ## Tailscale and private mode
 

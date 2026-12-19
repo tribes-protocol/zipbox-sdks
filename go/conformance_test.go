@@ -222,7 +222,12 @@ func deadlineOptions(args map[string]any) DeadlineOptions {
 
 func createOptions(args map[string]any) CreateOptions {
 	deadline := deadlineOptions(args)
-	return CreateOptions{
+	var target ResizeTarget
+	raw, _ := json.Marshal(args)
+	if err := json.Unmarshal(raw, &target); err != nil {
+		panic(err)
+	}
+	return CreateOptions{MachineSize: target.MachineSize,
 		Name: str(args, "name"), Tier: str(args, "tier"), SSHPublicKey: str(args, "sshPublicKey"), Mailbox: boolArg(args, "mailbox"), Private: boolArg(args, "private"), ImageURL: str(args, "imageUrl"),
 		DeleteAt: deadline.DeleteAt, TTLSeconds: deadline.TTLSeconds,
 	}
@@ -297,8 +302,16 @@ func invoke(ctx context.Context, c *Client, op string, args map[string]any) (any
 		return b.Detail, nil
 	case "sandboxes.getFork":
 		return c.Sandboxes.GetFork(ctx, id)
-	case "sandboxes.setTier":
-		return nil, c.Sandboxes.SetTier(ctx, id, str(args, "tier"))
+	case "sandboxes.previewResize":
+		opts := createOptions(args)
+		return c.Sandboxes.PreviewResize(ctx, id, ResizeTarget{Tier: opts.Tier, MachineSize: opts.MachineSize})
+	case "sandboxes.resize":
+		raw, _ := json.Marshal(args)
+		var confirmation ResizeConfirmation
+		if err := json.Unmarshal(raw, &confirmation); err != nil {
+			return nil, err
+		}
+		return c.Sandboxes.Resize(ctx, id, confirmation)
 	case "sandboxes.delete":
 		if wait, ok := args["wait"].(bool); ok && !wait {
 			return nil, c.Sandboxes.Delete(ctx, id, WithoutWait())
@@ -500,6 +513,9 @@ func TestConformance(t *testing.T) {
 					t.Fatalf("want a *zipbox.Error, got %v (result %v)", callErr, result)
 				}
 				got := map[string]any{"code": string(zerr.Code), "message": zerr.Message, "requestId": zerr.RequestID, "docsUrl": zerr.DocsURL, "retryable": zerr.Retryable}
+				if zerr.Preview != nil {
+					got["preview"] = toJSONValue(t, zerr.Preview)
+				}
 				if zerr.Status != 0 {
 					got["status"] = float64(zerr.Status)
 				}

@@ -16,7 +16,7 @@ const DETAIL = {
   ipv6: '2a01::1',
   status: 'running',
   tier: 's',
-  pendingTier: null,
+  pendingResize: null,
   isArchived: false,
   cpuPct: 0,
   memPct: 0,

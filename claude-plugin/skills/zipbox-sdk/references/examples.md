@@ -8,6 +8,10 @@ Runnable projects - an agent running tests, CI, a dev server with a preview, a b
 
 Every example is a runnable project in [`examples`](https://github.com/tribes-protocol/zipbox-sdks/tree/main/examples) of the public SDK repository. Each one needs only `ZIPBOX_API_KEY`.
 
+## Resize a box
+
+The [TypeScript](https://github.com/tribes-protocol/zipbox-sdks/tree/main/examples/typescript/resize), [Python](https://github.com/tribes-protocol/zipbox-sdks/blob/main/examples/python/resize.py), [Go](https://github.com/tribes-protocol/zipbox-sdks/tree/main/examples/go/resize) and [Rust](https://github.com/tribes-protocol/zipbox-sdks/blob/main/rust/examples/resize.rs) examples create or reuse a billable box called `resize-demo`. Run one in a terminal to see the server's preview, including the price of keeping the disk. The program asks for approval before resizing and asks separately if the box would lose free disk. Pause the box when done.
+
 ## An agent runs your tests in a box
 
 Clone the repository into a box once, then every run is a pull, an install and a test - one command each, run in the clone. The box keeps its `node_modules` between runs, so the second run is fast.

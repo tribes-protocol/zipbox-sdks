@@ -45,7 +45,7 @@ const (
 // Readiness is whether a box will answer: what every wait reads.
 type Readiness string
 
-// Box readiness. Every transient (a host offline, no room, an upgrade waiting to
+// Box readiness. Every transient (a host offline, no room, a resize waiting to
 // restore) is ReadinessSettling. Paused, StartFailed, Deleting and Gone will not
 // become ready by themselves.
 const (
@@ -80,14 +80,17 @@ type MachineSize struct {
 
 // Sandbox is the documented subset of a box row.
 type Sandbox struct {
-	ID          string       `json:"id"`
-	Name        *string      `json:"name,omitempty"`
-	Domain      *string      `json:"domain,omitempty"`
-	IPv6        *string      `json:"ipv6,omitempty"`
-	Status      Status       `json:"status"`
-	Tier        *string      `json:"tier,omitempty"`
-	PendingTier *string      `json:"pendingTier,omitempty"`
-	MachineSize *MachineSize `json:"machineSize,omitempty"`
+	ID              string         `json:"id"`
+	Name            *string        `json:"name,omitempty"`
+	Domain          *string        `json:"domain,omitempty"`
+	IPv6            *string        `json:"ipv6,omitempty"`
+	Status          Status         `json:"status"`
+	Tier            *string        `json:"tier,omitempty"`
+	PendingResize   *PendingResize `json:"pendingResize,omitempty"`
+	PricingRevision *int           `json:"pricingRevision,omitempty"`
+	PricingTerms    *string        `json:"pricingTerms,omitempty"`
+	USDPerHour      *string        `json:"usdPerHour,omitempty"`
+	MachineSize     *MachineSize   `json:"machineSize,omitempty"`
 	// IsArchived is true when the box has a backup in cold storage or one is in flight.
 	IsArchived     *bool      `json:"isArchived,omitempty"`
 	CPUPct         *float64   `json:"cpuPct,omitempty"`
@@ -163,8 +166,9 @@ func (d SandboxDetail) MarshalJSON() ([]byte, error) {
 type CreateOptions struct {
 	// Name is the box's permanent subdomain. Empty = the account's default box.
 	Name string
-	// Tier is the machine size (xs, s, m, l, xl, xxl). Empty = the default tier.
-	Tier string
+	// Tier selects a compute preset (xs, s, m, l, or staff xl). Omit both size fields for the default.
+	Tier        string
+	MachineSize *MachineSize
 	// SSHPublicKey is an OpenSSH public key line authorized on the box.
 	SSHPublicKey string
 	// Mailbox creates the box's mailbox now. False = created the first time the box uses mail.
@@ -195,12 +199,13 @@ type SandboxesService struct {
 }
 
 type createBody struct {
-	Name         string `json:"name,omitempty"`
-	Tier         string `json:"tier,omitempty"`
-	SSHPublicKey string `json:"sshPublicKey,omitempty"`
-	Mailbox      bool   `json:"mailbox,omitempty"`
-	Private      bool   `json:"private,omitempty"`
-	ImageURL     string `json:"imageUrl,omitempty"`
+	Name         string       `json:"name,omitempty"`
+	Tier         string       `json:"tier,omitempty"`
+	MachineSize  *MachineSize `json:"machineSize,omitempty"`
+	SSHPublicKey string       `json:"sshPublicKey,omitempty"`
+	Mailbox      bool         `json:"mailbox,omitempty"`
+	Private      bool         `json:"private,omitempty"`
+	ImageURL     string       `json:"imageUrl,omitempty"`
 	deadlineBody
 }
 
@@ -240,7 +245,7 @@ func (s *SandboxesService) Create(ctx context.Context, opts CreateOptions) (*Box
 		"Accept":          claimStreamMediaType + ", application/json",
 	}
 	body := createBody{
-		Name: opts.Name, Tier: opts.Tier, SSHPublicKey: opts.SSHPublicKey, Mailbox: opts.Mailbox, Private: opts.Private, ImageURL: opts.ImageURL,
+		Name: opts.Name, Tier: opts.Tier, MachineSize: opts.MachineSize, SSHPublicKey: opts.SSHPublicKey, Mailbox: opts.Mailbox, Private: opts.Private, ImageURL: opts.ImageURL,
 		deadlineBody: newDeadlineBody(opts.DeleteAt, opts.TTLSeconds),
 	}
 	// The answer streamed (conformance README, streamed create); its placed line is
@@ -582,10 +587,10 @@ func (s *SandboxesService) readyBox(id string, detail *SandboxDetail) *Box {
 // not joined a tailnet yet is returned once it is running with its key. opts.Name
 // must be empty or name (CodeInvalidRequest otherwise).
 //
-// The options (tier, SSH key, mailbox, private, image, delete deadline) apply only
+// The options (preset or size, SSH key, mailbox, private, image, delete deadline) apply only
 // when a box is created. A box that already has this name is returned as it is,
-// even when it differs (another tier, not private, no deadline): that is not an
-// error and nothing is resized or armed. Check Box.Detail.Tier and call SetTier,
+// even when it differs (another size or no deadline): that is not an
+// error and nothing is resized or armed. Check Box.Detail.MachineSize and call PreviewResize,
 // or SetDeadline, if it matters.
 func (s *SandboxesService) GetOrCreate(ctx context.Context, name string, opts CreateOptions) (*Box, error) {
 	if opts.Name != "" && opts.Name != name {
@@ -766,7 +771,7 @@ func (s *SandboxesService) sendResume(ctx context.Context, id string) (*SandboxD
 	for {
 		accepted, err := s.lifecycle(ctx, id, "resume")
 		var zerr *Error
-		if !errors.As(err, &zerr) || zerr.Code != CodeConflict {
+		if !errors.As(err, &zerr) || zerr.Code != CodeConflict || zerr.Retryable {
 			return accepted, err
 		}
 		detail, getErr := s.getInWait(ctx, id)
@@ -820,7 +825,7 @@ const (
 )
 
 // CancelTransition cancels the box's state change in flight (a pause, a resume, a
-// restart, a tier change) and returns it to where it was. Past the point of no
+// restart, a resize) and returns it to where it was. Past the point of no
 // return it fails with CodeConflict carrying the server's reason. Not retried.
 func (s *SandboxesService) CancelTransition(ctx context.Context, id string) (TransitionCancelOutcome, error) {
 	s.client.forget(id)
@@ -915,12 +920,6 @@ func (s *SandboxesService) Delete(ctx context.Context, id string, opts ...Delete
 		return nil
 	}
 	return s.waitGone(ctx, id)
-}
-
-// SetTier moves a box to another tier. A running box restarts into it.
-func (s *SandboxesService) SetTier(ctx context.Context, id, tier string) error {
-	s.client.forget(id)
-	return s.client.api(ctx, "POST", "/sandbox/"+url.PathEscape(id)+"/tier", map[string]string{"tier": tier}, nil, false, nil)
 }
 
 // DeadlineOptions sets or moves a delete deadline. Give DeleteAt or TTLSeconds,

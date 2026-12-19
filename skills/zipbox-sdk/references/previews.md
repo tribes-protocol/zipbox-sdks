@@ -72,7 +72,7 @@ curl -N -X POST "$BASE/exec" -H "Authorization: Bearer $BOX_TOKEN" \
 
 A box that has run without a restart since before platform previews serves the private form, with its own certificate, until its next restart. The SDKs return whichever URL the box serves.
 
-A label is one DNS label: lower case letters, digits and single hyphens, never `--`. `box`, `ide`, `vnc`, `tunnel`, `hs`, `derp`, `stun` and `xn` are reserved. On a public box `<label>--<name>` must fit in 63 characters; the default `p<port>` always does. Each label is one site; creating the same label again points it at the new port. A box holds up to 30 previews; one more is refused until you remove one.
+A label is one DNS label: lower case letters, digits and single hyphens, never `--`. `box`, `ide`, `vnc`, `tunnel`, `hs`, `derp`, `stun` and `xn` are reserved. On a public box `<label>--<name>` must fit in 63 characters; the default `p<port>` always does. Each label is one site; creating the same label again points it at the new port. A public box holds up to 10 previews. At 10, a new label is refused at once with a `conflict` error and nothing is created; a label the box already holds still works. Free a slot with `preview.remove(label)` (`zipbox preview rm <box> <label>`), then create the new one.
 
 Your own sites under `<name>.zbox.sh` (`tribes-caddy add app.demo.zbox.sh …` without `--preview`) still use the box's own certificate, as before.
 

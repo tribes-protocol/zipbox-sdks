@@ -24,6 +24,7 @@ func (a *app) sandboxCommand() *cobra.Command {
 		Short:   "Create and manage boxes",
 	}
 	var create zipbox.CreateOptions
+	var size sizeFlags
 	var tailscaleKeyFile string
 	createCmd := &cobra.Command{
 		Use:   "create",
@@ -40,6 +41,11 @@ func (a *app) sandboxCommand() *cobra.Command {
 			if err != nil {
 				return err
 			}
+			target, err := size.resolve(cmd, false)
+			if err != nil {
+				return err
+			}
+			create.Tier, create.MachineSize = target.Tier, target.MachineSize
 			// Read the key before creating anything, so a bad key never leaves a box behind.
 			var tailscaleKey string
 			if tailscaleKeyFile != "" {
@@ -62,7 +68,7 @@ func (a *app) sandboxCommand() *cobra.Command {
 		},
 	}
 	createCmd.Flags().StringVar(&create.Name, "name", "", "the box's permanent subdomain")
-	createCmd.Flags().StringVar(&create.Tier, "tier", "", "machine size: xs, s, m, l, xl, xxl")
+	size.bind(createCmd)
 	createCmd.Flags().StringVar(&create.SSHPublicKey, "ssh-public-key", "", "an OpenSSH public key line to authorize")
 	createCmd.Flags().BoolVar(&create.Mailbox, "mailbox", false, "create the box's mailbox now instead of on first use")
 	createCmd.Flags().BoolVar(&create.Private, "private", false, "start the box private: reachable only from devices on your tailnet")
@@ -162,7 +168,7 @@ func (a *app) sandboxCommand() *cobra.Command {
 
 	cancelCmd := &cobra.Command{
 		Use:   "cancel <box>",
-		Short: "Cancel the box's change in flight (a pause, resume, restart, tier change or fork)",
+		Short: "Cancel the box's change in flight (a pause, resume, restart, resize or fork)",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, box, err := a.boxFor(cmd.Context(), args[0])
@@ -216,24 +222,7 @@ func (a *app) sandboxCommand() *cobra.Command {
 	}
 	deleteCmd.Flags().BoolVarP(&yes, "yes", "y", false, "do not ask for confirmation")
 
-	tierCmd := &cobra.Command{
-		Use:   "tier <box> <tier>",
-		Short: "Move a box to another tier",
-		Args:  cobra.ExactArgs(2),
-		RunE: func(cmd *cobra.Command, args []string) error {
-			c, box, err := a.boxFor(cmd.Context(), args[0])
-			if err != nil {
-				return err
-			}
-			if err := c.Sandboxes.SetTier(cmd.Context(), box.ID, args[1]); err != nil {
-				return err
-			}
-			return a.emit(map[string]string{"id": box.ID, "tier": args[1]}, func() {
-				fmt.Fprintf(a.out, "%s moving to tier %s.\n", box.ID, args[1])
-			})
-		},
-	}
-	cmd.AddCommand(createCmd, listCmd, getCmd, pauseCmd, resumeCmd, restartCmd, cancelCmd, deleteCmd, tierCmd)
+	cmd.AddCommand(createCmd, listCmd, getCmd, pauseCmd, resumeCmd, restartCmd, cancelCmd, deleteCmd, a.resizeCommand())
 	return cmd
 }
 
@@ -242,7 +231,19 @@ func (a *app) printDetail(d *zipbox.SandboxDetail) {
 	fmt.Fprintf(w, "id\t%s\n", d.ID)
 	fmt.Fprintf(w, "name\t%s\n", deref(d.Name))
 	fmt.Fprintf(w, "status\t%s\n", d.Status)
-	fmt.Fprintf(w, "tier\t%s\n", deref(d.Tier))
+	fmt.Fprintf(w, "preset\t%s\n", deref(d.Tier))
+	if d.MachineSize != nil {
+		fmt.Fprintf(w, "size\t%s\n", specLine(*d.MachineSize))
+	}
+	if d.USDPerHour != nil {
+		fmt.Fprintf(w, "running USD/h\t%s\n", *d.USDPerHour)
+	}
+	if d.PricingTerms != nil {
+		fmt.Fprintf(w, "pricing terms\t%s\n", *d.PricingTerms)
+	}
+	if d.PendingResize != nil {
+		fmt.Fprintf(w, "pending resize\t%s (%s)\n", specLine(d.PendingResize.Target), d.PendingResize.RequestID)
+	}
 	fmt.Fprintf(w, "ready\t%t\n", d.Ready)
 	if d.PrivateMode {
 		fmt.Fprintln(w, "private\tyes (tailnet only)")

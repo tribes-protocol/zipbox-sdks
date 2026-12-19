@@ -6,6 +6,174 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
+/// Exact dimensions in vCPUs, MiB of RAM and GB of disk.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct MachineSize {
+    /// Virtual CPUs.
+    pub vcpus: u32,
+    /// RAM in MiB.
+    pub mem_mib: u32,
+    /// Logical disk in GB. A resize can only keep or increase it.
+    pub disk_gb: u32,
+}
+
+/// In-flight change. The committed shape and price remain in effect until success.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct PendingResize {
+    /// UUID identifying this exact operation across retries.
+    pub request_id: String,
+    /// Pricing revision when accepted.
+    pub source_revision: u32,
+    /// Resolved target, including the entire disk.
+    pub target: MachineSize,
+    /// Full price at 730 running hours, in cents.
+    pub monthly_cents: Option<u32>,
+    /// Running USD per hour with six fractional digits.
+    pub usd_per_hour: Option<String>,
+    /// Server price schedule version.
+    pub price_version: u32,
+    /// Whether success permanently ends free disk above 20 GB.
+    pub ends_allowance: bool,
+    /// Whether the box was running at acceptance.
+    pub was_running: bool,
+}
+
+/// Server quote. Monthly amounts are integer cents. Hourly USD is a six-place string.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct MachineQuote {
+    /// Resolved dimensions, including the entire disk.
+    pub machine_size: MachineSize,
+    /// Compute preset code or custom.
+    pub label: String,
+    /// True for an unchanged shape.
+    pub is_noop: bool,
+    /// Whether success permanently ends free disk above 20 GB.
+    pub ends_allowance: bool,
+    /// vCPUs included with RAM.
+    pub included_vcpus: u32,
+    /// Additional paid vCPUs.
+    pub extra_vcpus: u32,
+    /// Monthly RAM charge in cents.
+    pub ram_cents: u32,
+    /// Monthly extra CPU charge in cents.
+    pub extra_cpu_cents: u32,
+    /// Monthly disk surcharge in cents.
+    pub disk_cents: u32,
+    /// Difference for an unchanged historical rate.
+    pub stored_rate_adjustment_cents: i64,
+    /// Full price at 730 running hours, in cents.
+    pub monthly_cents: u32,
+    /// Running USD per hour with six fractional digits.
+    pub usd_per_hour: String,
+    /// Daily running hours used for the estimate.
+    pub hours_per_day: u32,
+    /// Prorated estimate, rounded once to cents.
+    pub estimated_monthly_cents: u32,
+}
+
+/// Current committed shape, terms and rate.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct CurrentPrice {
+    /// Resolved dimensions, including the entire disk.
+    pub machine_size: MachineSize,
+    /// Allowance or standard terms, absent for unpriced rows.
+    pub pricing_terms: String,
+    /// Running USD per hour with six fractional digits.
+    pub usd_per_hour: String,
+    /// Full price at 730 running hours, in cents.
+    pub monthly_cents: u32,
+}
+
+/// Read-only preview tied to one box and price version. Show it before asking for consent.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ResizePreview {
+    /// Box this preview applies to.
+    pub sandbox_id: String,
+    /// Committed shape and rate revision.
+    pub pricing_revision: u32,
+    /// Server price schedule version.
+    pub price_version: u32,
+    /// Committed size and rate.
+    pub current: CurrentPrice,
+    /// Resolved target, including the entire disk.
+    pub target: MachineQuote,
+    /// True when the box is not running: resizing starts it and billing at the new rate.
+    pub starts: bool,
+    /// True when resizing restarts a running box from disk.
+    pub restarts: bool,
+}
+
+/// Echo the resolved target, revision, version and full monthly cents. Reuse the request ID only for the identical operation. Never infer consent.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ResizeConfirmation {
+    /// Resolved dimensions, including the entire disk.
+    pub machine_size: MachineSize,
+    /// Pricing revision from the exact preview.
+    pub expected_revision: u32,
+    /// Server price schedule version.
+    pub price_version: u32,
+    /// Full target monthly cents from the preview.
+    pub expected_monthly_cents: u32,
+    /// UUID identifying this exact operation across retries.
+    pub request_id: String,
+    /// The user agreed to stop running programs.
+    pub confirm_restart: bool,
+    /// The user separately consented to permanent allowance loss.
+    pub acknowledge_allowance: bool,
+}
+
+/// Resize receipt. A pending change has yet to commit.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ResizeResult {
+    /// UUID identifying this exact operation across retries.
+    pub request_id: String,
+    /// Resolved dimensions, including the entire disk.
+    pub machine_size: MachineSize,
+    /// Operation status (pending, committed or noop).
+    pub status: String,
+}
+
+impl MachineSize {
+    /// Convert whole GiB of RAM to wire MiB. Include the total disk.
+    pub fn new(vcpus: u32, mem_gib: u16, disk_gb: u32) -> Self {
+        Self {
+            vcpus,
+            mem_mib: u32::from(mem_gib) * 1024,
+            disk_gb,
+        }
+    }
+
+    /// Expand a compute preset for a specific disk.
+    pub fn preset(tier: &str, disk_gb: u32) -> Option<Self> {
+        let (cpu, ram) = match tier {
+            "xs" => (1, 2),
+            "s" => (2, 4),
+            "m" => (4, 8),
+            "l" => (6, 16),
+            "xl" => (12, 32),
+            _ => return None,
+        };
+        Some(Self::new(cpu, ram, disk_gb))
+    }
+}
+
+/// A preset retains the current disk. An exact size includes the whole disk.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ResizeTarget {
+    /// Compute preset code, keeping disk.
+    Tier(String),
+    /// Exact target dimensions.
+    MachineSize(MachineSize),
+}
+
 /// A box as `GET /sandbox` lists it. Only the documented fields are named; the
 /// rest of the row is kept in `extra` and may change without notice.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -26,15 +194,19 @@ pub struct SandboxInfo {
     /// is billed; a resume brings it back with its files), `deleting` (signing out of
     /// its tailnet before it is destroyed) or `destroyed`.
     pub status: String,
-    /// The machine tier (`xs` … `xxl`).
+    /// The compute label (including `custom`).
     #[serde(default)]
     pub tier: Option<String>,
-    /// The tier an in-flight upgrade is moving to.
-    #[serde(default)]
-    pub pending_tier: Option<String>,
-    /// vCPUs, memory and disk the box runs with.
-    #[serde(default)]
-    pub machine_size: Option<Value>,
+    /// Accepted operation, if a change is in progress.
+    pub pending_resize: Option<PendingResize>,
+    /// Resolved dimensions, including the entire disk.
+    pub machine_size: Option<MachineSize>,
+    /// Allowance or standard terms, absent for unpriced rows.
+    pub pricing_terms: Option<String>,
+    /// Committed shape and rate revision.
+    pub pricing_revision: Option<u32>,
+    /// Running USD per hour with six fractional digits.
+    pub usd_per_hour: Option<String>,
     /// True while the box has a backup copy of its disk (a paused box) or one is on its way.
     #[serde(default)]
     pub is_archived: Option<bool>,
@@ -238,9 +410,12 @@ pub struct CreateOptions {
     /// The box's permanent subdomain. `None` = the account's default box.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
-    /// The machine tier (`xs` … `xxl`).
+    /// The preset code (xs, s, m, l or staff xl).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tier: Option<String>,
+    /// Exact dimensions instead of a preset.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub machine_size: Option<MachineSize>,
     /// An OpenSSH public key to authorize for `root`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ssh_public_key: Option<String>,

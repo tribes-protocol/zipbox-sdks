@@ -1,0 +1,105 @@
+{
+  "name": "sandboxes_resize_preview_preset",
+  "description": "A paused Small moves to the xs preset and keeps 80 GB. The resize starts the box and billing at the new rate. The preview reports starts true and restarts false.",
+  "call": {
+    "op": "sandboxes.previewResize",
+    "args": {
+      "id": "sbx_1",
+      "tier": "xs"
+    }
+  },
+  "exchanges": [
+    {
+      "request": {
+        "method": "POST",
+        "path": "/sandbox/sbx_1/resize/preview",
+        "headers": {
+          "authorization": "Bearer zb_TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT",
+          "content-type": "application/json"
+        },
+        "body": {
+          "tier": "xs"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "sandboxId": "sbx_1",
+          "pricingRevision": 2,
+          "priceVersion": 1,
+          "current": {
+            "machineSize": {
+              "vcpus": 2,
+              "memMib": 4096,
+              "diskGb": 80
+            },
+            "pricingTerms": "allowance",
+            "usdPerHour": "0.013699",
+            "monthlyCents": 1000
+          },
+          "target": {
+            "machineSize": {
+              "vcpus": 1,
+              "memMib": 2048,
+              "diskGb": 80
+            },
+            "label": "xs",
+            "isNoop": false,
+            "endsAllowance": true,
+            "includedVcpus": 1,
+            "extraVcpus": 0,
+            "ramCents": 500,
+            "extraCpuCents": 0,
+            "diskCents": 300,
+            "monthlyCents": 800,
+            "usdPerHour": "0.010959",
+            "hoursPerDay": 24,
+            "estimatedMonthlyCents": 800,
+            "storedRateAdjustmentCents": 0
+          },
+          "starts": true,
+          "restarts": false
+        }
+      }
+    }
+  ],
+  "expect": {
+    "result": {
+      "sandboxId": "sbx_1",
+      "pricingRevision": 2,
+      "priceVersion": 1,
+      "current": {
+        "machineSize": {
+          "vcpus": 2,
+          "memMib": 4096,
+          "diskGb": 80
+        },
+        "pricingTerms": "allowance",
+        "usdPerHour": "0.013699",
+        "monthlyCents": 1000
+      },
+      "target": {
+        "machineSize": {
+          "vcpus": 1,
+          "memMib": 2048,
+          "diskGb": 80
+        },
+        "label": "xs",
+        "isNoop": false,
+        "endsAllowance": true,
+        "includedVcpus": 1,
+        "extraVcpus": 0,
+        "ramCents": 500,
+        "extraCpuCents": 0,
+        "diskCents": 300,
+        "monthlyCents": 800,
+        "usdPerHour": "0.010959",
+        "hoursPerDay": 24,
+        "estimatedMonthlyCents": 800,
+        "storedRateAdjustmentCents": 0
+      },
+      "starts": true,
+      "restarts": false
+    }
+  }
+}

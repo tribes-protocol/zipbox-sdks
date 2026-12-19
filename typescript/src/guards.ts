@@ -3,6 +3,12 @@ import type {
   CommandRecord,
   FileEntry,
   JsonObject,
+  MachineSize,
+  MachineQuote,
+  CurrentPrice,
+  ResizePreview,
+  ResizeResult,
+  ResizeConfirmation,
   SandboxDeadline,
   SandboxDetail,
   SandboxFork,
@@ -20,6 +26,82 @@ export function isRecord(value: unknown): value is Record<string, unknown> {
 
 export function isJsonObject(value: unknown): value is JsonObject {
   return isRecord(value)
+}
+
+export function isMachineSize(value: unknown): value is MachineSize {
+  return (
+    isRecord(value) &&
+    Number.isSafeInteger(value.vcpus) &&
+    Number.isSafeInteger(value.memMib) &&
+    Number.isSafeInteger(value.diskGb)
+  )
+}
+
+export function isMachineQuote(value: unknown): value is MachineQuote {
+  return (
+    isRecord(value) &&
+    isMachineSize(value.machineSize) &&
+    typeof value.label === 'string' &&
+    typeof value.isNoop === 'boolean' &&
+    typeof value.endsAllowance === 'boolean' &&
+    Number.isSafeInteger(value.includedVcpus) &&
+    Number.isSafeInteger(value.extraVcpus) &&
+    Number.isSafeInteger(value.ramCents) &&
+    Number.isSafeInteger(value.extraCpuCents) &&
+    Number.isSafeInteger(value.diskCents) &&
+    Number.isSafeInteger(value.storedRateAdjustmentCents) &&
+    Number.isSafeInteger(value.monthlyCents) &&
+    typeof value.usdPerHour === 'string' &&
+    /^\d+\.\d{6}$/.test(value.usdPerHour) &&
+    Number.isSafeInteger(value.hoursPerDay) &&
+    Number.isSafeInteger(value.estimatedMonthlyCents)
+  )
+}
+
+export function isCurrentPrice(value: unknown): value is CurrentPrice {
+  return (
+    isRecord(value) &&
+    isMachineSize(value.machineSize) &&
+    (value.pricingTerms === 'standard' || value.pricingTerms === 'allowance') &&
+    typeof value.usdPerHour === 'string' &&
+    /^\d+\.\d{6}$/.test(value.usdPerHour) &&
+    Number.isSafeInteger(value.monthlyCents)
+  )
+}
+
+export function isResizePreview(value: unknown): value is ResizePreview {
+  return (
+    isRecord(value) &&
+    typeof value.sandboxId === 'string' &&
+    Number.isSafeInteger(value.pricingRevision) &&
+    Number.isSafeInteger(value.priceVersion) &&
+    isCurrentPrice(value.current) &&
+    isMachineQuote(value.target) &&
+    typeof value.starts === 'boolean' &&
+    typeof value.restarts === 'boolean'
+  )
+}
+
+export function isResizeConfirmation(value: unknown): value is ResizeConfirmation {
+  return (
+    isRecord(value) &&
+    isMachineSize(value.machineSize) &&
+    Number.isSafeInteger(value.expectedRevision) &&
+    Number.isSafeInteger(value.priceVersion) &&
+    Number.isSafeInteger(value.expectedMonthlyCents) &&
+    typeof value.requestId === 'string' &&
+    typeof value.confirmRestart === 'boolean' &&
+    typeof value.acknowledgeAllowance === 'boolean'
+  )
+}
+
+export function isResizeResult(value: unknown): value is ResizeResult {
+  return (
+    isRecord(value) &&
+    typeof value.requestId === 'string' &&
+    isMachineSize(value.machineSize) &&
+    (value.status === 'pending' || value.status === 'committed' || value.status === 'noop')
+  )
 }
 
 export function isSandboxInfo(value: unknown): value is SandboxInfo {

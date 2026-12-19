@@ -11,7 +11,8 @@ import {
   retryDelay,
   setDeadline,
   setPrivate,
-  setTier,
+  previewResize,
+  resizeBox,
   waitUntilReady
 } from './context.js'
 import { ZipboxError } from './errors.js'
@@ -43,12 +44,17 @@ import type {
   SandboxFork,
   SandboxStatus,
   SandboxTier,
+  ResizeConfirmation,
+  ResizePreview,
+  ResizeTarget,
+  ResizeResult,
   SetDeadlineOptions,
   SshInfo,
   TransitionCancelOutcome
 } from './types.js'
 
 const decoder = new TextDecoder()
+const previewOperation = Symbol('previewOperation')
 
 function eventsQuery(since: string | undefined): string {
   return since === undefined ? '' : `?since=${encodeURIComponent(since)}`
@@ -391,13 +397,14 @@ export class Preview {
   async create(port: number, options: PreviewOptions = {}): Promise<PreviewLink> {
     const label = options.label ?? `p${port}`
     const host = `${label}.${await this.box.host(options)}`
+    const attemptOptions = { ...options, [previewOperation]: crypto.randomUUID() }
     let attempt = 0
     for (;;) {
       let retryAfterMs = 0
       try {
         const result = await this.box.exec(
           ['tribes-caddy', 'add', host, `127.0.0.1:${port}`, '--no-wait', '--preview'],
-          options
+          attemptOptions
         )
         // The box names the URL it serves the preview at; a box that names none
         // (an older guest, or a private box) serves it at the host it was given.
@@ -579,7 +586,12 @@ export class Sandbox {
     const response = await this.ctx.boxes.request(this.id, {
       method: 'POST',
       path: '/exec',
-      headers: { accept: 'text/event-stream' },
+      headers: {
+        accept: 'text/event-stream',
+        ...(previewOperation in options && typeof options[previewOperation] === 'string'
+          ? { 'zipbox-operation-id': options[previewOperation] }
+          : {})
+      },
       body: { json: execBody(cmd, options, false) },
       signal: options.signal
     })
@@ -713,9 +725,14 @@ export class Sandbox {
     return getFork(this.ctx, this.id, options.signal)
   }
 
-  /** Move the box to another tier. */
-  setTier(tier: SandboxTier, options: CallOptions = {}): Promise<void> {
-    return setTier(this.ctx, this.id, tier, options.signal)
+  /** Read the price and consequences before asking the owner. */
+  previewResize(target: ResizeTarget, options: CallOptions = {}): Promise<ResizePreview> {
+    return previewResize(this.ctx, this.id, target, options.signal)
+  }
+
+  /** Submit an explicit confirmation once. Retry only the identical body with the same ID. */
+  resize(confirmation: ResizeConfirmation, options: CallOptions = {}): Promise<ResizeResult> {
+    return resizeBox(this.ctx, this.id, confirmation, options.signal)
   }
 
   /**

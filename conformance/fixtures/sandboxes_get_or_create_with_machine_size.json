@@ -1,0 +1,90 @@
+{
+  "name": "sandboxes_get_or_create_with_machine_size",
+  "description": "When the name is missing, forward all dimensions to claim.",
+  "call": {
+    "op": "sandboxes.getOrCreate",
+    "args": {
+      "name": "ci-runner",
+      "machineSize": {
+        "vcpus": 3,
+        "memMib": 4096,
+        "diskGb": 80
+      }
+    }
+  },
+  "exchanges": [
+    {
+      "request": {
+        "method": "GET",
+        "path": "/sandbox",
+        "headers": {
+          "authorization": "Bearer zb_TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": []
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "path": "/sandbox/identity/claim",
+        "headers": {
+          "authorization": "Bearer zb_TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT",
+          "idempotency-key": "{{ANY}}",
+          "content-type": "application/json"
+        },
+        "body": {
+          "name": "ci-runner",
+          "machineSize": {
+            "vcpus": 3,
+            "memMib": 4096,
+            "diskGb": 80
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "sandboxId": "sbx_1",
+          "name": "ci-runner",
+          "status": "running",
+          "created": true,
+          "ready": true,
+          "readiness": "ready",
+          "httpsReady": true,
+          "baseUrl": "{{BASE}}",
+          "boxToken": "bt_test_token",
+          "phase": "running",
+          "allowedActions": ["pause", "restart", "delete", "fork"],
+          "deleteAt": null,
+          "machineSize": {
+            "vcpus": 3,
+            "memMib": 4096,
+            "diskGb": 80
+          },
+          "usdPerHour": "0.021233",
+          "pricingRevision": 0,
+          "tier": "custom",
+          "pricingTerms": "standard"
+        }
+      }
+    }
+  ],
+  "expect": {
+    "result": {
+      "id": "sbx_1",
+      "ready": true,
+      "machineSize": {
+        "vcpus": 3,
+        "memMib": 4096,
+        "diskGb": 80
+      },
+      "tier": "custom",
+      "pricingRevision": 0,
+      "pricingTerms": "standard",
+      "usdPerHour": "0.021233"
+    }
+  }
+}

@@ -64,28 +64,29 @@ func main() {
 
 ## Boxes
 
-| Method                                                                                                                           | Returns                                                                                                                                        |
-| -------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| `c.Sandboxes.Create(ctx, zipbox.CreateOptions{Name, Tier, SSHPublicKey, Mailbox, Private, ImageURL, DeleteAt, TTLSeconds})`      | `*Box`, ready (with `Private`, running)                                                                                                        |
-| `c.Sandboxes.GetOrCreate(ctx, name, zipbox.CreateOptions{Tier, SSHPublicKey, Mailbox, Private, ImageURL, DeleteAt, TTLSeconds})` | `*Box`                                                                                                                                         |
-| `c.Sandboxes.WaitReady(ctx, id)`                                                                                                 | `*Box`, ready (private and not joined: running)                                                                                                |
-| `c.Sandboxes.List(ctx)`                                                                                                          | `[]Sandbox`                                                                                                                                    |
-| `c.Sandboxes.Get(ctx, id)`                                                                                                       | `*SandboxDetail`                                                                                                                               |
-| `c.Sandboxes.Pause(ctx, id)`                                                                                                     | `*Box`, paused                                                                                                                                 |
-| `c.Sandboxes.Resume(ctx, id)`                                                                                                    | `*Box`, ready                                                                                                                                  |
-| `c.Sandboxes.Stop(ctx, id)` / `Start`                                                                                            | aliases of `Pause` / `Resume`: the same request and result                                                                                     |
-| `c.Sandboxes.Restart(ctx, id)`                                                                                                   | `error`                                                                                                                                        |
-| `c.Sandboxes.CancelTransition(ctx, id)` / `box.CancelTransition(ctx)`                                                            | `TransitionCancelOutcome, error` (`TransitionCleared` / `TransitionCancelling` / `TransitionNone`; `CodeConflict` past the point of no return) |
-| `c.Sandboxes.Fork(ctx, id, zipbox.ForkOptions{Name, SourcePolicy, Private, TailscaleAuthKey, NoWait})` / `box.Fork(ctx, opts)`   | `*Box`: the new box, ready (private: running; `NoWait`: as accepted)                                                                           |
-| `c.Sandboxes.GetFork(ctx, id)` / `box.ForkStatus(ctx)`                                                                           | `*SandboxFork` of the new box `id`                                                                                                             |
-| `c.Sandboxes.SetTier(ctx, id, tier)`                                                                                             | `error`                                                                                                                                        |
-| `c.Sandboxes.Delete(ctx, id, ...DeleteOption)`                                                                                   | `error`                                                                                                                                        |
-| `c.Sandboxes.SetDeadline(ctx, id, zipbox.DeadlineOptions{DeleteAt, TTLSeconds})` / `box.SetDeadline(ctx, opts)`                  | `*SandboxDeadline, error` (`DeleteAt`)                                                                                                         |
-| `c.Sandboxes.ClearDeadline(ctx, id)` / `box.ClearDeadline(ctx)`                                                                  | `*SandboxDeadline, error`, both nil                                                                                                            |
-| `c.Sandbox(id)`                                                                                                                  | `*Box` handle, no network call                                                                                                                 |
-| `box.Refresh(ctx)` / `box.WaitReady(ctx)`                                                                                        | `*SandboxDetail`                                                                                                                               |
-| `box.Pause(ctx)` / `Resume` (aliases `Stop` / `Start`)                                                                           | `*SandboxDetail`, paused / ready                                                                                                               |
-| `box.Restart(ctx)` / `SetTier(ctx, tier)` / `Delete(ctx, opts)`                                                                  | `error`                                                                                                                                        |
+| Method                                                                                                                                        | Returns                                                                                                                                        |
+| --------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `c.Sandboxes.Create(ctx, zipbox.CreateOptions{Name, Tier, MachineSize, SSHPublicKey, Mailbox, Private, ImageURL, DeleteAt, TTLSeconds})`      | `*Box`, ready (with `Private`, running)                                                                                                        |
+| `c.Sandboxes.GetOrCreate(ctx, name, zipbox.CreateOptions{Tier, MachineSize, SSHPublicKey, Mailbox, Private, ImageURL, DeleteAt, TTLSeconds})` | `*Box`                                                                                                                                         |
+| `c.Sandboxes.WaitReady(ctx, id)`                                                                                                              | `*Box`, ready (private and not joined: running)                                                                                                |
+| `c.Sandboxes.List(ctx)`                                                                                                                       | `[]Sandbox`                                                                                                                                    |
+| `c.Sandboxes.Get(ctx, id)`                                                                                                                    | `*SandboxDetail`                                                                                                                               |
+| `c.Sandboxes.Pause(ctx, id)`                                                                                                                  | `*Box`, paused                                                                                                                                 |
+| `c.Sandboxes.Resume(ctx, id)`                                                                                                                 | `*Box`, ready                                                                                                                                  |
+| `c.Sandboxes.Stop(ctx, id)` / `Start`                                                                                                         | aliases of `Pause` / `Resume`: the same request and result                                                                                     |
+| `c.Sandboxes.Restart(ctx, id)`                                                                                                                | `error`                                                                                                                                        |
+| `c.Sandboxes.CancelTransition(ctx, id)` / `box.CancelTransition(ctx)`                                                                         | `TransitionCancelOutcome, error` (`TransitionCleared` / `TransitionCancelling` / `TransitionNone`; `CodeConflict` past the point of no return) |
+| `c.Sandboxes.Fork(ctx, id, zipbox.ForkOptions{Name, SourcePolicy, Private, TailscaleAuthKey, NoWait})` / `box.Fork(ctx, opts)`                | `*Box`: the new box, ready (private: running; `NoWait`: as accepted)                                                                           |
+| `c.Sandboxes.GetFork(ctx, id)` / `box.ForkStatus(ctx)`                                                                                        | `*SandboxFork` of the new box `id`                                                                                                             |
+| `c.Sandboxes.PreviewResize(ctx, id, target)`                                                                                                  | `*ResizePreview`                                                                                                                               |
+| `c.Sandboxes.Resize(ctx, id, confirmation)`                                                                                                   | `*ResizeResult`                                                                                                                                |
+| `c.Sandboxes.Delete(ctx, id, ...DeleteOption)`                                                                                                | `error`                                                                                                                                        |
+| `c.Sandboxes.SetDeadline(ctx, id, zipbox.DeadlineOptions{DeleteAt, TTLSeconds})` / `box.SetDeadline(ctx, opts)`                               | `*SandboxDeadline, error` (`DeleteAt`)                                                                                                         |
+| `c.Sandboxes.ClearDeadline(ctx, id)` / `box.ClearDeadline(ctx)`                                                                               | `*SandboxDeadline, error`, both nil                                                                                                            |
+| `c.Sandbox(id)`                                                                                                                               | `*Box` handle, no network call                                                                                                                 |
+| `box.Refresh(ctx)` / `box.WaitReady(ctx)`                                                                                                     | `*SandboxDetail`                                                                                                                               |
+| `box.Pause(ctx)` / `Resume` (aliases `Stop` / `Start`)                                                                                        | `*SandboxDetail`, paused / ready                                                                                                               |
+| `box.Restart(ctx)` / `Delete(ctx, opts)`                                                                                                      | `error`                                                                                                                                        |
 
 Every wait (`Create`, `GetOrCreate`, `WaitReady`, `Resume`, `Fork`) waits on `GET /sandbox/:id/wait?until=ready`, which the server answers as soon as the box's [`readiness`](https://zipbox.ai/docs/http-api.md#status-phase-and-readiness) is no longer `settling`, so it returns the moment the box is up; a held answer that is still `settling` is asked again at once, with no deadline, and a read that fails with a retryable error waits on the poll ladder. An API older than `/wait` is polled on `GET /sandbox/:id` instead. `Pause` waits the same way with `until=paused`, and only when the server did not answer with the paused box already; a box that reads running again (its pause was cancelled) raises `conflict`. The wait returns on `ready`, or on `awaits_tailnet` for a private box, and raises on the rest, never retryable: paused `box_not_running`, a failed start `start_failed`, deleting or gone `conflict`. A box call on a private box that has not joined a tailnet raises `tailnet_not_connected`. Every row carries `Phase` and `AllowedActions`; a `SandboxDetail` also carries `Readiness`. Against a control plane that does not send `readiness` yet, the SDK reads `ready` and `status` as before.
 
@@ -128,6 +129,37 @@ if _, err := job.SetDeadline(ctx, moved); err != nil {
 }
 _, err = job.ClearDeadline(ctx)
 ```
+
+## Choose a size and preview a resize
+
+Use a preset or exact dimensions on creation. The helper takes vCPUs, GiB of RAM
+and total disk GB. For a preset with a specific disk, use `zipbox.PresetSize("m", 80)` (returns a size and an error).
+A preset alone starts with 20 GB and keeps the current disk on resize.
+
+```go
+size := zipbox.NewMachineSize(3, 4, 80)
+opts := zipbox.CreateOptions{MachineSize: &size}
+box, err := c.Sandboxes.Create(ctx, opts)
+if err != nil { return err }
+preview, err := box.PreviewResize(ctx, zipbox.ResizeTarget{Tier: "m"})
+if err != nil { return err }
+```
+
+To preview explicit dimensions, pass `zipbox.ResizeTarget{MachineSize: &size}` as the target.
+CPU and RAM can move in either direction. Disk only grows. Show both sizes, rates
+and the cost breakdown from the preview. Stop on a no-op. If `Restarts`
+is true, ask before restarting. Files stay and running programs stop. If `Starts`
+is true, the box is not running, so ask “Resize and start
+this box at this rate? It is not running now and bills once it starts.” Ask separately
+before permanently giving up grandfathered free disk. Even a CPU-only change can
+end that benefit. Call `box.Resize(ctx, confirmation)` with a `ResizeConfirmation`
+only after approval. Copy the resolved size, revision, price version and full
+monthly cents. Set `ConfirmRestart` to `Restarts`.
+Keep one UUID per operation and reuse it for identical retries.
+On `pricing_revision_stale`, show the fresh preview and ask again. For
+`machine_size_unplaceable`, choose another size.
+See the [interactive examples](https://zipbox.ai/docs/examples.md#resize-a-box) and
+[confirmation fields](https://zipbox.ai/docs/http-api.md#preview-and-confirm-a-resize).
 
 ## Tailscale and private mode
 

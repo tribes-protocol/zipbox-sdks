@@ -18,7 +18,7 @@ The biggest difference is time: a Zipbox box is a long-lived machine, not a disp
 | Pause / resume (disk preserved)  | Have: a paused box bills nothing; resume brings it back as it was          |
 | Memory pause / resume            | Out: restart reboots, files survive                                        |
 | Auto-pause / idle timeout        | Never, by design. A box runs until you pause it                            |
-| Resize                           | Have (`setTier`)                                                           |
+| Resize                           | Have (`previewResize`, then `resize`)                                      |
 | Named snapshots / templates      | Out. A box is its own template; `getOrCreate(name, options)` reuses it     |
 | Run a command, streamed          | Have                                                                       |
 | Background command, re-attach    | Have; survives a restart of the box's agent                                |

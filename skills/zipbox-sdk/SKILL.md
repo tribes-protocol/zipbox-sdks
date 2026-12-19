@@ -68,9 +68,7 @@ node -e "require.resolve('@zipbox/sdk')"
 from zipbox import Zipbox, ZipboxError
 
 zb = Zipbox()                                   # reads ZIPBOX_API_KEY
-# reuse by name; created + ready the first time. The create options (tier,
-# ssh_public_key, mailbox, private, image_url, the delete deadline) apply only
-# then: an existing box is returned as it is.
+# Options apply only on creation. Use tier or machine_size, never both.
 box = zb.sandboxes.get_or_create("worker", tier="m")
 
 # bash -lc; returns, never raises, on non-zero exit
@@ -97,16 +95,15 @@ zb.sandboxes.pause(box.id)
 Async code: `from zipbox import AsyncZipbox`, then the same calls with `await`
 (`async with AsyncZipbox() as zb:`).
 
-Other Python calls you will need: `zb.sandboxes.list()`, `get(id)`, `create(name=, tier=)`,
+Other Python calls include `zb.sandboxes.list()`, `get(id)`, `create(name=, tier=)` or `create(name=, machine_size=)`,
 `wait_ready(id)`, `resume(id)` (returns the box once ready; `stop`/`start` are aliases of
-`pause`/`resume`), `restart(id)`, `set_tier(id, tier)`, `cancel_transition(id)` (cancels
+`pause`/`resume`), `restart(id)`, `preview_resize(id, tier=)`, `resize(id, confirmation)`, `cancel_transition(id)` (cancels
 a pause/resume/restart/resize/fork still in flight: `"cleared"`, `"cancelling"` or `"none"`;
 `conflict` past the point of no return), `fork(id, name=, source_policy=, private=None)` (a running
 source needs `"pause_and_resume"`; the new box starts public unless `private=True`), `get_fork(child_id)`, `delete(id)` (permanent: nothing is kept), `set_deadline(id, ttl_seconds= or delete_at=)` / `clear_deadline(id)` (the server deletes the box then, permanently, no client needed; `conflict` once passed); `box.run_code("python",
 code, cwd=)`; `box.commands.get/events/stdin/close_stdin/signal`;
 `box.files.read/stat/mkdir/move/copy/delete/upload/download`; `box.pty.create()`;
-`box.logs(since="10 min ago", unit=)`; `box.ssh_info()`; `zb.account.balance()`. Every SDK has these
-with the same parameters, in its own naming.
+`box.logs(since="10 min ago", unit=)`, `box.ssh_info()` and `zb.account.balance()`. Every SDK offers these parameters.
 
 ### TypeScript delta
 
@@ -122,7 +119,7 @@ await box.files.readText('a.txt')
 const { url } = await box.preview.create(3000)
 ```
 
-camelCase names (`getOrCreate`, `execBackground`, `runCode`, `setTier`, `sshInfo`),
+camelCase names (`getOrCreate`, `execBackground`, `runCode`, `previewResize`, `resize`, `sshInfo`),
 promises everywhere, `AbortSignal` via `{ signal }`. Node 20+ (PTYs on Node 20 need a
 `WebSocket` constructor passed in). Never put a key in a browser page.
 
@@ -227,6 +224,9 @@ GitHub in zipbox.ai Settings: `box.exec("git clone https://github.com/org/repo")
 
 ## Rules that save you a retry
 
+- **Choose one size.** Use `--size m` or `--vcpus 3 --mem 4 --disk 80`. A preset starts with 20 GB and keeps the disk on resize. CPU and RAM can go up or down. Disk only grows.
+- **Preview first.** Use `zipbox sandbox resize worker --size m --preview`, `box.preview_resize(tier="m")` or MCP `preview_resize`. Show both sizes, exact hourly and monthly rates, CPU and disk charges from the server. Never compute a price. Stop on a no-op.
+- **Ask before resizing.** Ask the owner to approve the price and restart (files stay, running programs stop). If `starts` is true, ask “Resize and start this box at this rate? It is not running now and bills once it starts.” If `target.endsAllowance`, separately confirm permanent loss of grandfathered free disk even for compute changes. Offer to cancel. Send `resize` or MCP `resize_sandbox` with the [exact fields](references/http-api.md#preview-and-confirm-a-resize). Reuse a UUID only for an identical retry. On a stale reply show the new preview and ask again.
 - **Exit codes are results.** Check `exit_code`; a failing command does not raise.
 - **Box not ready → `box_not_running`.** Resume it (`resume(id)`) and retry; `retryable` says if it comes back by itself, and a private box off its tailnet raises `tailnet_not_connected`.
 - **Waits never hang.** `create`, `get_or_create`, `wait_ready`, `resume` and `fork` wait on `GET /sandbox/:id/wait` while `readiness` is `settling`, then raise `box_not_running` (paused), `start_failed` (resume it again) or `conflict` (deleting or gone). `pause` waits for `paused` and raises `conflict` if the pause was cancelled. Rows carry `phase` and `allowed_actions`.

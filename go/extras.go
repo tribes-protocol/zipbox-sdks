@@ -39,6 +39,7 @@ func (s *PreviewService) Create(ctx context.Context, port int, label string) (*P
 		return nil, err
 	}
 	fqdn := label + "." + host
+	ctx = context.WithValue(ctx, operationIDKey{}, newID())
 	for attempt := 0; ; attempt++ {
 		retryAfter := time.Duration(0)
 		res, err := s.box.ExecArgv(ctx, []string{"tribes-caddy", "add", fqdn, "127.0.0.1:" + strconv.Itoa(port), "--no-wait", "--preview"})

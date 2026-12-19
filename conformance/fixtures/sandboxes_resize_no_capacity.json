@@ -1,0 +1,66 @@
+{
+  "name": "sandboxes_resize_no_capacity",
+  "description": "All compatible hosts are currently full.",
+  "call": {
+    "op": "sandboxes.resize",
+    "args": {
+      "id": "sbx_1",
+      "machineSize": {
+        "vcpus": 2,
+        "memMib": 4096,
+        "diskGb": 100
+      },
+      "expectedRevision": 2,
+      "priceVersion": 1,
+      "expectedMonthlyCents": 1400,
+      "requestId": "83eb8c82-077b-44b8-abf6-9a450ee11ab1",
+      "acknowledgeAllowance": true,
+      "confirmRestart": true
+    }
+  },
+  "exchanges": [
+    {
+      "request": {
+        "method": "POST",
+        "path": "/sandbox/sbx_1/resize",
+        "headers": {
+          "authorization": "Bearer zb_TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT",
+          "content-type": "application/json"
+        },
+        "body": {
+          "machineSize": {
+            "vcpus": 2,
+            "memMib": 4096,
+            "diskGb": 100
+          },
+          "expectedRevision": 2,
+          "priceVersion": 1,
+          "expectedMonthlyCents": 1400,
+          "requestId": "83eb8c82-077b-44b8-abf6-9a450ee11ab1",
+          "acknowledgeAllowance": true,
+          "confirmRestart": true
+        }
+      },
+      "response": {
+        "status": 503,
+        "body": {
+          "error": {
+            "code": "unavailable",
+            "message": "All compatible hosts are currently full.",
+            "requestId": "req_test",
+            "retryable": true,
+            "retryAfterMs": null,
+            "docsUrl": "https://zipbox.ai/docs/errors#unavailable"
+          }
+        }
+      }
+    }
+  ],
+  "expect": {
+    "error": {
+      "code": "unavailable",
+      "status": 503,
+      "retryable": true
+    }
+  }
+}

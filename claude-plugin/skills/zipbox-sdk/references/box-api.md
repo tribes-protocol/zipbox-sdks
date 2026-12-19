@@ -31,6 +31,8 @@ A box that is not `ready` (paused, starting) has no `baseUrl`; the SDKs raise `b
 
 **Moved origin.** A freshly created box answers first on its machine's boot address, and its `baseUrl` changes once, to `box--<name>`, a few minutes after create; both answer while it changes. If a box call fails before anything was sent (refused connection, DNS, a failed TLS handshake), read `GET /sandbox/:id` again and retry on the `baseUrl` it returns (and its `directIpv4`, which moves with the box's host), with backoff. The SDKs do this for you, with no attempt limit: a box that has been paused, failed to start or been deleted ends the call with that error instead.
 
+**Operation ID.** Send `Zipbox-Operation-Id: <UUID>` on a box request, and send the same value on every retry of that one operation. Zipbox uses it only to count the operation once in usage measurement. A UUID `Idempotency-Key` is read the same way. It does not make a request safe to repeat: a resent `exec` runs again. The SDKs send one for you.
+
 **Private boxes.** A box with `privateMode: true` serves this API itself, only to devices on your tailnet, at `https://box.<name>.zbox.sh` - the `baseUrl` its row carries while it is private. The SDKs probe `<baseUrl>/challenge` with a 5-second deadline before their first call; off the tailnet they raise `box_private_unreachable` instead of hanging ([Tailscale](https://zipbox.ai/docs/tailscale.md#reaching-a-private-box)).
 
 ## Exec

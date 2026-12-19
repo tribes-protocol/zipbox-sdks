@@ -31,6 +31,16 @@ client; you never handle them. Nor do you handle a box's address: a created box 
 first on its machine's boot address and moves once, to `box--<name>`, a few minutes
 later, and the client follows it.
 
+## Size and resize
+
+Create with a compute preset (`xs`, `s`, `m`, `l`) or explicit vCPUs, memory and disk.
+A preset starts with 20 GB and keeps the disk on resize. CPU and RAM can go up or down.
+Disk only grows. The [resize examples](https://zipbox.ai/docs/examples#resize-a-box)
+show how to display the server preview, get consent to restart a running box, or to
+start one that is not running and bills once it starts, and separately confirm
+permanent loss of grandfathered free disk. Save the exact confirmation and its request
+ID for retries. If the preview changes, ask again.
+
 ## Surface
 
 The same operations with the same parameters, defaults and semantics in every language,
@@ -48,7 +58,8 @@ one SDK's surface lands in all four, the docs and the conformance fixtures toget
 | Cancel a change in flight   | `cancelTransition(id)`                                                                   | `cancel_transition(id)`                                                                  | `CancelTransition(ctx, id)`                                                                                     | `cancel_transition(id)`                                                                                   |
 | Fork a box (new identity)   | `fork(id, { name, sourcePolicy, private, tailscaleAuthKey, wait })` / `getFork(id)`      | `fork(id, name=, source_policy=, private=, tailscale_auth_key=, wait=)` / `get_fork(id)` | `Fork(ctx, id, zipbox.ForkOptions{Name, SourcePolicy, Private, TailscaleAuthKey, NoWait})` / `GetFork(ctx, id)` | `fork(id, ForkOptions { private: Some(true), ..ForkOptions::new(name, source_policy) })` / `get_fork(id)` |
 | Delete (permanent, at once) | `delete(id)`                                                                             | `delete(id)`                                                                             | `Delete(ctx, id)`                                                                                               | `delete(id)`                                                                                              |
-| Change tier                 | `setTier(id, tier)`                                                                      | `set_tier(id, tier)`                                                                     | `SetTier(ctx, id, tier)`                                                                                        | `set_tier(id, tier)`                                                                                      |
+| Preview a resize            | `previewResize(id, target)`                                                              | `preview_resize(id, tier=)` or `machine_size=`                                           | `PreviewResize(ctx, id, target)`                                                                                | `preview_resize(id, target)`                                                                              |
+| Confirm a resize            | `resize(id, confirmation)`                                                               | `resize(id, confirmation)`                                                               | `Resize(ctx, id, confirmation)`                                                                                 | `resize(id, &confirmation)`                                                                               |
 | Delete deadline             | `setDeadline(id, { deleteAt, ttlSeconds })` / `clearDeadline(id)`                        | `set_deadline(id, delete_at=, ttl_seconds=)` / `clear_deadline(id)`                      | `SetDeadline(ctx, id, zipbox.DeadlineOptions{DeleteAt, TTLSeconds})` / `ClearDeadline(ctx, id)`                 | `set_deadline(id, DeadlineOptions { delete_at, ttl_seconds })` / `clear_deadline(id)`                     |
 | Run a command               | `box.exec(cmd)`                                                                          | `box.exec(cmd)`                                                                          | `box.Exec(ctx, cmd)`                                                                                            | `box.exec(cmd)`                                                                                           |
 | Stream a command            | `box.execStream(cmd)` (AsyncIterable)                                                    | `box.exec_stream(cmd)` (iterator)                                                        | `box.ExecStream(ctx, cmd)`                                                                                      | `box.exec_stream(cmd)` (`Stream`)                                                                         |
@@ -104,9 +115,9 @@ failed read waits on the poll backoff; an API older than `/wait` is polled on
 `GET /sandbox/:id`). A wait for `ready` returns on `ready` or, for a private box, `awaits_tailnet`, and raises on
 the rest, never retryable: paused `box_not_running`, a failed start `start_failed`, deleting
 or gone `conflict`. Rows carry `phase` and `allowedActions`; a detail also carries `readiness`.
-One retry rule: an error is retried when its `retryable` is true. The one exception is a box
-call that never reached the box (a refused connection, DNS, a failed TLS handshake): every SDK
-waits one rung of its backoff (500 ms doubling to 30 s, with jitter), re-reads the box with the
+Reads, `create` and `fork` are retried when the error's `retryable` is true. Any other call raises
+the error: wait, then send it again. The one exception is a box call that never reached the box (a
+refused connection, DNS, a failed TLS handshake): every SDK waits one rung of its backoff (500 ms doubling to 30 s, with jitter), re-reads the box with the
 same wait, and retries on the address that read returns, with no attempt limit; the wait's
 verdict on a paused, failed or deleted box ends it. See [zipbox.ai/docs/http-api#status-phase-and-readiness](https://zipbox.ai/docs/http-api#status-phase-and-readiness).
 
@@ -133,10 +144,12 @@ Every failure is one error type carrying `code` (`invalid_request`, `unauthorize
 `box_not_running`, `unavailable`, `machine_limit_reached`, `box_key_changed`, `tailnet_not_connected`,
 `tailscale_unavailable_egress_lockdown`, `tailscale_requires_update`, `box_private_unreachable`,
 `name_taken`, `source_unsupported`, `source_busy`, `pause_required`, `requires_interactive`,
-`idempotency_mismatch`, and a failed fork's `source_gone`, `identity_reused`, `copy_failed`,
-`start_failed`), `status`, `message`, `requestId`, `retryable`,
-`retryAfterMs` and `docsUrl` (`https://zipbox.ai/docs/errors#<code>`). A command that
-exits non-zero is a result, never an error.
+`idempotency_mismatch`, `pricing_revision_stale`, `machine_size_unplaceable`, and a failed
+fork's `source_gone`, `identity_reused`, `copy_failed`, `start_failed`), `status`, `message`,
+`requestId`, `retryable`, `retryAfterMs` and `docsUrl`
+(`https://zipbox.ai/docs/errors#<code>`). A `pricing_revision_stale` also carries `preview`,
+the fresh quote to show before asking again. A command that exits non-zero is a result, never
+an error.
 
 ## Layout
 
@@ -158,6 +171,55 @@ mirror `tribes-protocol/zipbox-sdks` (Apache-2.0), which the package registries 
 module resolution point at.
 
 ## Release notes
+
+### 0.7.0 (2026-12-18)
+
+**Breaking.** A box has a size (vCPUs, memory and disk) instead of a tier, and a resize shows
+its price before it changes anything. The server no longer has `POST /sandbox/:id/tier`, so
+`setTier` and `zipbox sandbox tier` in 0.6.0 and older fail with `not_found`: upgrade to
+resize a box.
+
+Removed, and what to use instead:
+
+- `setTier` (Python and Rust `set_tier`, Go `SetTier`), on the client and on a box. Call
+  `previewResize` (`preview_resize`, `PreviewResize`), show the owner the price, then call
+  `resize` (`Resize`) with a `ResizeConfirmation` copied from that preview and a new UUID as
+  the request ID. `resize` is never retried for you once it is sent. Keep the confirmation:
+  sending the same one again returns the same result.
+- `pendingTier` on a box row (Python and Rust `pending_tier`, Go `PendingTier`). Read
+  `pendingResize` (`pending_resize`, `PendingResize`).
+- `xxl` and `enterprise` from the types a `tier` to create with can have (TypeScript
+  `MachinePreset`, Python `Tier`). Neither could be created with a key.
+- CLI `sandbox tier`: use `zipbox sandbox resize <box> --size m`. CLI `sandbox create --tier`:
+  use `--size`, or `--vcpus`, `--mem` and `--disk` together.
+
+Changed:
+
+- A preset now starts with a 20 GB disk. `s`, `m` and `l` used to come with 80, 160 and
+  320 GB. Ask for more, up to 300 GB, with an exact size: `machineSize` (Python and Rust `machine_size`, Go
+  `MachineSize`) on `create` and `getOrCreate`. Helpers build one from GiB: `machineSize` and
+  `presetSize` (TypeScript), `machine_size` and `preset_size` (Python), `NewMachineSize` and
+  `PresetSize` (Go), `MachineSize::new` and `MachineSize::preset` (Rust).
+- A resize can raise or lower CPU and memory. Disk can only grow. It restarts a running box.
+  On a box that is not running (paused, still starting or stopping), `starts` is true: the
+  resize starts the box and it bills at the new rate. Ask the owner before either one. Giving
+  up grandfathered free disk needs a separate yes (`acknowledgeAllowance`).
+- `resume` during a resize raises a retryable `conflict` at once instead of waiting.
+- Rust: `SandboxInfo.machine_size` is an `Option<MachineSize>` (was a JSON value), `ErrorCode`
+  has two new variants, and `CreateOptions`, `SandboxInfo` and `Error` have new fields. Update
+  an exhaustive `match` and any struct literal without `..Default::default()`.
+- CLI `sandbox get` prints `preset` where it printed `tier`, plus the size, rate and pricing
+  terms. With `--json` the field is still `tier`.
+
+New:
+
+- Box rows carry `pricingRevision`, `pricingTerms` and `usdPerHour`, and in Python
+  `machine_size`, which the other SDKs already had.
+- Error codes `pricing_revision_stale` (the box or its price changed since the preview: show
+  the fresh quote in the error's `preview` and ask again) and `machine_size_unplaceable`
+  (choose a smaller size). Neither is retried.
+- A resize example for each language in `examples/` (Rust: `rust/examples/resize.rs`). The
+  Claude Code plugin (0.2.4) carries the updated SDK skill.
 
 ### 0.6.0 (2026-12-14)
 

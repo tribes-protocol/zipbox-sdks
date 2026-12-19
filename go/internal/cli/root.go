@@ -15,6 +15,7 @@ import (
 	"github.com/spf13/cobra"
 
 	zipbox "github.com/tribes-protocol/zipbox-go"
+	"github.com/tribes-protocol/zipbox-go/internal/caller"
 )
 
 // Version is the CLI version, stamped by goreleaser.
@@ -124,7 +125,7 @@ func (a *app) run(ctx context.Context, args []string) int {
 	root.SetIn(a.in)
 	root.SetOut(a.out)
 	root.SetErr(a.err)
-	err := root.ExecuteContext(ctx)
+	err := root.ExecuteContext(context.WithValue(ctx, caller.CLI{}, true))
 	if err == nil {
 		return 0
 	}

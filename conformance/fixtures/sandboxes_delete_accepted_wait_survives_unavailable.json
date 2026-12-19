@@ -60,7 +60,7 @@
           "ipv6": "2a01::1",
           "status": "destroyed",
           "tier": "s",
-          "pendingTier": null,
+          "pendingResize": null,
           "isArchived": false,
           "cpuPct": null,
           "memPct": null,

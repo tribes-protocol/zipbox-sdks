@@ -28,10 +28,12 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"github.com/tribes-protocol/zipbox-go/internal/caller"
 )
 
 // Version is the SDK version, sent in the User-Agent header.
-const Version = "0.6.0"
+const Version = "0.7.0"
 
 // DefaultBaseURL is the Zipbox control plane.
 const DefaultBaseURL = "https://api.tribes.xyz"
@@ -250,6 +252,9 @@ func (c *Client) once(ctx context.Context, req *request) (*http.Response, error)
 		return nil, err
 	}
 	httpReq.Header.Set("User-Agent", "zipbox-sdk-go/"+Version)
+	if ctx.Value(caller.CLI{}) == true {
+		httpReq.Header.Set("Zipbox-Client", "cli")
+	}
 	if req.contentType != "" {
 		httpReq.Header.Set("Content-Type", req.contentType)
 	}

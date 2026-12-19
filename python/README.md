@@ -35,17 +35,17 @@ async with AsyncZipbox() as zb:
 
 ## What is in it
 
-| Area      | Calls                                                                                                                                                                                                                                                                                                                                                                                                                                            |
-| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Lifecycle | `zb.sandboxes.create(name=, tier=, ssh_public_key=, mailbox=, private=, image_url=, delete_at=, ttl_seconds=)`, `get_or_create(name, tier=, …)`, `list`, `get`, `wait_ready`, `pause`, `resume` (`stop`, `start` are aliases), `restart`, `cancel_transition`, `delete(id, wait=True)` (permanent and immediate; returns once the box is gone), `set_tier`, `set_deadline(id, delete_at=, ttl_seconds=)`, `clear_deadline(id)`; `zb.sandbox(id)` |
-| Fork      | `zb.sandboxes.fork(source_id, name=, source_policy=, private=, tailscale_auth_key=, wait=True)` → the new box; `get_fork(child_id)` → `SandboxFork`; `box.fork(name=, source_policy=, …)`, `box.fork_status()`                                                                                                                                                                                                                                   |
-| Exec      | `box.exec(cmd)` → `ExecResult(id, exit_code, stdout, stderr)`; `exec_stream(cmd)`; `exec_background(cmd)` → `Command`; `run_code("python", code, cwd=)`                                                                                                                                                                                                                                                                                          |
-| Commands  | `Command.get()`, `events(since=)`, `wait()`, `stdin(data)`, `close_stdin()`, `signal("TERM")`; `box.commands.list/get/handle/events/stdin/close_stdin/signal`                                                                                                                                                                                                                                                                                    |
-| Files     | `box.files.read`, `read_text`, `write`, `list`, `stat`, `mkdir`, `move`, `copy`, `delete`, `upload`, `download`                                                                                                                                                                                                                                                                                                                                  |
-| PTY       | `box.pty.create(cols=, rows=, client_label=)` / `attach(session_id, …)` → `write`, `resize`, `takeover`, `on_data`, iterate, `detach`, `close`, `wait`                                                                                                                                                                                                                                                                                           |
-| Previews  | `box.preview.create(port, label=)` → `Preview(url, label)`; `remove(label)`                                                                                                                                                                                                                                                                                                                                                                      |
-| Other     | `box.logs(since=, lines=, unit=)`, `box.ssh_info()`, `box.screenshot()`, `zb.account.balance()`, `usage()`, `whoami()`                                                                                                                                                                                                                                                                                                                           |
-| Tailscale | `box.tailscale.status()` → `TailscaleStatus` or `None`; `connect(auth_key)`; `disconnect()`; `box.set_private(enabled)`; `create(private=True)`                                                                                                                                                                                                                                                                                                  |
+| Area      | Calls                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Lifecycle | `zb.sandboxes.create(name=, tier=, machine_size=, ssh_public_key=, mailbox=, private=, image_url=, delete_at=, ttl_seconds=)`, `get_or_create(name, tier=, machine_size=, …)`, `list`, `get`, `wait_ready`, `pause`, `resume` (`stop`, `start` are aliases), `restart`, `cancel_transition`, `delete(id, wait=True)` (permanent and immediate; returns once the box is gone), `preview_resize`, `resize`, `set_deadline(id, delete_at=, ttl_seconds=)`, `clear_deadline(id)`; `zb.sandbox(id)` |
+| Fork      | `zb.sandboxes.fork(source_id, name=, source_policy=, private=, tailscale_auth_key=, wait=True)` → the new box; `get_fork(child_id)` → `SandboxFork`; `box.fork(name=, source_policy=, …)`, `box.fork_status()`                                                                                                                                                                                                                                                                                 |
+| Exec      | `box.exec(cmd)` → `ExecResult(id, exit_code, stdout, stderr)`; `exec_stream(cmd)`; `exec_background(cmd)` → `Command`; `run_code("python", code, cwd=)`                                                                                                                                                                                                                                                                                                                                        |
+| Commands  | `Command.get()`, `events(since=)`, `wait()`, `stdin(data)`, `close_stdin()`, `signal("TERM")`; `box.commands.list/get/handle/events/stdin/close_stdin/signal`                                                                                                                                                                                                                                                                                                                                  |
+| Files     | `box.files.read`, `read_text`, `write`, `list`, `stat`, `mkdir`, `move`, `copy`, `delete`, `upload`, `download`                                                                                                                                                                                                                                                                                                                                                                                |
+| PTY       | `box.pty.create(cols=, rows=, client_label=)` / `attach(session_id, …)` → `write`, `resize`, `takeover`, `on_data`, iterate, `detach`, `close`, `wait`                                                                                                                                                                                                                                                                                                                                         |
+| Previews  | `box.preview.create(port, label=)` → `Preview(url, label)`; `remove(label)`                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| Other     | `box.logs(since=, lines=, unit=)`, `box.ssh_info()`, `box.screenshot()`, `zb.account.balance()`, `usage()`, `whoami()`                                                                                                                                                                                                                                                                                                                                                                         |
+| Tailscale | `box.tailscale.status()` → `TailscaleStatus` or `None`; `connect(auth_key)`; `disconnect()`; `box.set_private(enabled)`; `create(private=True)`                                                                                                                                                                                                                                                                                                                                                |
 
 A string command runs under `bash -lc` (your PATH, nvm, pyenv); a list is spawned as argv.
 A command that exits non-zero is a result: check `exit_code`. Relative paths resolve
@@ -55,6 +55,36 @@ against `/root/workspace`.
 merely drops after the command started re-attaches from its last cursor by itself. A command
 started with `exec_background` keeps running with nobody attached — re-attach any time
 with `box.commands.handle(id).events(since=cursor)`.
+
+## Choose a size and preview a resize
+
+Use a preset or exact dimensions on creation. The helper takes vCPUs, GiB of RAM
+and total disk GB. For a preset with a specific disk, use `preset_size("m", 80)`.
+A preset alone starts with 20 GB and keeps the current disk on resize.
+
+```python
+from zipbox import machine_size
+
+size = machine_size(3, 4, 80)
+box = zb.sandboxes.create(machine_size=size)
+preview = box.preview_resize(tier="m")
+```
+
+To preview explicit dimensions, pass `machine_size=size` as the target.
+CPU and RAM can move in either direction. Disk only grows. Show both sizes, rates
+and the cost breakdown from the preview. Stop on a no-op. If `restarts`
+is true, ask before restarting. Files stay and running programs stop. If `starts`
+is true, the box is not running, so ask “Resize and start
+this box at this rate? It is not running now and bills once it starts.” Ask separately
+before permanently giving up grandfathered free disk. Even a CPU-only change can
+end that benefit. Call `box.resize(confirmation)` with a `ResizeConfirmation`
+only after approval. Copy the resolved size, revision, price version and full
+monthly cents. Set `confirm_restart` to `restarts`.
+Keep one UUID per operation and reuse it for identical retries.
+On `pricing_revision_stale`, show the fresh preview and ask again. For
+`machine_size_unplaceable`, choose another size.
+See the [interactive examples](https://zipbox.ai/docs/examples#resize-a-box) and
+[confirmation fields](https://zipbox.ai/docs/http-api#preview-and-confirm-a-resize).
 
 ## Pause and resume
 
@@ -138,7 +168,8 @@ backoff ladder), returns on `ready` or, for a private box, `awaits_tailnet`, and
 the rest, never retryable: paused `box_not_running`, a failed start `start_failed`, deleting
 or gone `conflict`. An API older than `/wait` is polled with `GET /sandbox/:id` instead. A
 `create` the server answers with the box already bound returns at once, with no wait. Rows carry `phase` and `allowed_actions`; a detail also carries `readiness`.
-One retry rule: an error is retried when its `retryable` is true.
+Reads, `create` and `fork` are retried when the error's `retryable` is true. Any other call raises the
+error: wait, then call it again.
 
 A created box's `base_url` changes once, a few minutes after create: from its boot address
 to `box--<name>`. The SDK follows it. A box call whose request never left (a refused
@@ -160,8 +191,8 @@ Every failure raises `ZipboxError` with `code` (`invalid_request`, `unauthorized
 `box_not_running`, `unavailable`, `machine_limit_reached`, `box_key_changed`, `tailnet_not_connected`,
 `tailscale_unavailable_egress_lockdown`, `tailscale_requires_update`, `box_private_unreachable`,
 `name_taken`, `source_unsupported`, `source_busy`, `pause_required`, `requires_interactive`,
-`idempotency_mismatch`, `source_gone`, `identity_reused`, `copy_failed`, `start_failed`), `status`,
-`message`, `request_id`, `retryable`, `retry_after_ms` and `docs_url`. An error whose
+`idempotency_mismatch`, `source_gone`, `identity_reused`, `copy_failed`, `start_failed`,
+`pricing_revision_stale`, `machine_size_unplaceable`), `status`, `message`, `request_id`, `retryable`, `retry_after_ms` and `docs_url`. An error whose
 `retryable` is true is retried automatically on reads and on `create` and `fork`
 (`max_retries`, default 3). A request that never left is retried for every method with no
 ceiling; on a box route the SDK re-reads the box first. An account holds 250

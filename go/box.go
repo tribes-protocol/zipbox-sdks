@@ -108,9 +108,14 @@ func (b *Box) Delete(ctx context.Context, opts ...DeleteOption) error {
 	return b.client.Sandboxes.Delete(ctx, b.ID, opts...)
 }
 
-// SetTier moves the box to another tier. A running box restarts into it.
-func (b *Box) SetTier(ctx context.Context, tier string) error {
-	return b.client.Sandboxes.SetTier(ctx, b.ID, tier)
+// PreviewResize reads the price and consequences of this change.
+func (b *Box) PreviewResize(ctx context.Context, target ResizeTarget) (*ResizePreview, error) {
+	return b.client.Sandboxes.PreviewResize(ctx, b.ID, target)
+}
+
+// Resize submits an explicit confirmation.
+func (b *Box) Resize(ctx context.Context, confirmation ResizeConfirmation) (*ResizeResult, error) {
+	return b.client.Sandboxes.Resize(ctx, b.ID, confirmation)
 }
 
 // SetDeadline sets or moves the box's delete deadline (see
@@ -260,6 +265,9 @@ func (c *Client) ensureReachable(ctx context.Context, id string, creds *boxCreds
 	return creds, nil
 }
 
+// A preview can need multiple execs. Its ID lives outside both retry loops.
+type operationIDKey struct{}
+
 // do sends a request to the box. A 401 re-fetches the box token once and
 // retries; a second 401 is returned as unauthorized.
 //
@@ -272,13 +280,17 @@ func (b *Box) do(ctx context.Context, req *request, boxPath string) (*boxRespons
 	if err != nil {
 		return nil, err
 	}
+	operationID, ok := ctx.Value(operationIDKey{}).(string)
+	if !ok {
+		operationID = newID()
+	}
 	refetched := false
 	unsent := 0
 	for {
 		r := *req
 		r.box = true
 		r.url = creds.baseURL + boxPath
-		r.headers = map[string]string{"Authorization": "Bearer " + creds.token}
+		r.headers = map[string]string{"Authorization": "Bearer " + creds.token, "Zipbox-Operation-Id": operationID}
 		for k, v := range req.headers {
 			r.headers[k] = v
 		}

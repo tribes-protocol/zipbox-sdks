@@ -1,0 +1,549 @@
+{
+  "description": "Monthly and estimated amounts are integer USD cents. usdPerHour is a six-place string. Only the server supplies context. Omitted hoursPerDay means 24.",
+  "cases": [
+    {
+      "name": "Tiny",
+      "input": {
+        "preset": "xs"
+      },
+      "context": {},
+      "expected": {
+        "machineSize": {
+          "vcpus": 1,
+          "memMib": 2048,
+          "diskGb": 20
+        },
+        "label": "xs",
+        "isNoop": false,
+        "endsAllowance": false,
+        "includedVcpus": 1,
+        "extraVcpus": 0,
+        "ramCents": 500,
+        "extraCpuCents": 0,
+        "diskCents": 0,
+        "monthlyCents": 500,
+        "usdPerHour": "0.006849",
+        "hoursPerDay": 24,
+        "estimatedMonthlyCents": 500,
+        "storedRateAdjustmentCents": 0
+      }
+    },
+    {
+      "name": "Small",
+      "input": {
+        "preset": "s"
+      },
+      "context": {},
+      "expected": {
+        "machineSize": {
+          "vcpus": 2,
+          "memMib": 4096,
+          "diskGb": 20
+        },
+        "label": "s",
+        "isNoop": false,
+        "endsAllowance": false,
+        "includedVcpus": 2,
+        "extraVcpus": 0,
+        "ramCents": 1000,
+        "extraCpuCents": 0,
+        "diskCents": 0,
+        "monthlyCents": 1000,
+        "usdPerHour": "0.013699",
+        "hoursPerDay": 24,
+        "estimatedMonthlyCents": 1000,
+        "storedRateAdjustmentCents": 0
+      }
+    },
+    {
+      "name": "Medium",
+      "input": {
+        "preset": "m"
+      },
+      "context": {},
+      "expected": {
+        "machineSize": {
+          "vcpus": 4,
+          "memMib": 8192,
+          "diskGb": 20
+        },
+        "label": "m",
+        "isNoop": false,
+        "endsAllowance": false,
+        "includedVcpus": 4,
+        "extraVcpus": 0,
+        "ramCents": 2000,
+        "extraCpuCents": 0,
+        "diskCents": 0,
+        "monthlyCents": 2000,
+        "usdPerHour": "0.027397",
+        "hoursPerDay": 24,
+        "estimatedMonthlyCents": 2000,
+        "storedRateAdjustmentCents": 0
+      }
+    },
+    {
+      "name": "Large",
+      "input": {
+        "preset": "l"
+      },
+      "context": {},
+      "expected": {
+        "machineSize": {
+          "vcpus": 6,
+          "memMib": 16384,
+          "diskGb": 20
+        },
+        "label": "l",
+        "isNoop": false,
+        "endsAllowance": false,
+        "includedVcpus": 8,
+        "extraVcpus": 0,
+        "ramCents": 4000,
+        "extraCpuCents": 0,
+        "diskCents": 0,
+        "monthlyCents": 4000,
+        "usdPerHour": "0.054795",
+        "hoursPerDay": 24,
+        "estimatedMonthlyCents": 4000,
+        "storedRateAdjustmentCents": 0
+      }
+    },
+    {
+      "name": "Small with standard disk",
+      "input": {
+        "vcpus": 2,
+        "memMib": 4096,
+        "diskGb": 80,
+        "hoursPerDay": 12
+      },
+      "context": {},
+      "expected": {
+        "machineSize": {
+          "vcpus": 2,
+          "memMib": 4096,
+          "diskGb": 80
+        },
+        "label": "s",
+        "isNoop": false,
+        "endsAllowance": false,
+        "includedVcpus": 2,
+        "extraVcpus": 0,
+        "ramCents": 1000,
+        "extraCpuCents": 0,
+        "diskCents": 300,
+        "monthlyCents": 1300,
+        "usdPerHour": "0.017808",
+        "hoursPerDay": 12,
+        "estimatedMonthlyCents": 650,
+        "storedRateAdjustmentCents": 0
+      }
+    },
+    {
+      "name": "Grow disk",
+      "input": {
+        "vcpus": 2,
+        "memMib": 4096,
+        "diskGb": 100,
+        "hoursPerDay": 12
+      },
+      "context": {
+        "current": {
+          "vcpus": 2,
+          "memMib": 4096,
+          "diskGb": 80,
+          "pricingTerms": "allowance",
+          "usdPerHour": "0.013699"
+        }
+      },
+      "expected": {
+        "machineSize": {
+          "vcpus": 2,
+          "memMib": 4096,
+          "diskGb": 100
+        },
+        "label": "s",
+        "isNoop": false,
+        "endsAllowance": true,
+        "includedVcpus": 2,
+        "extraVcpus": 0,
+        "ramCents": 1000,
+        "extraCpuCents": 0,
+        "diskCents": 400,
+        "monthlyCents": 1400,
+        "usdPerHour": "0.019178",
+        "hoursPerDay": 12,
+        "estimatedMonthlyCents": 700,
+        "storedRateAdjustmentCents": 0
+      }
+    },
+    {
+      "name": "Add CPU",
+      "input": {
+        "vcpus": 3,
+        "memMib": 4096,
+        "diskGb": 80,
+        "hoursPerDay": 12
+      },
+      "context": {
+        "current": {
+          "vcpus": 2,
+          "memMib": 4096,
+          "diskGb": 80,
+          "pricingTerms": "allowance",
+          "usdPerHour": "0.013699"
+        }
+      },
+      "expected": {
+        "machineSize": {
+          "vcpus": 3,
+          "memMib": 4096,
+          "diskGb": 80
+        },
+        "label": "custom",
+        "isNoop": false,
+        "endsAllowance": true,
+        "includedVcpus": 2,
+        "extraVcpus": 1,
+        "ramCents": 1000,
+        "extraCpuCents": 250,
+        "diskCents": 300,
+        "monthlyCents": 1550,
+        "usdPerHour": "0.021233",
+        "hoursPerDay": 12,
+        "estimatedMonthlyCents": 775,
+        "storedRateAdjustmentCents": 0
+      }
+    },
+    {
+      "name": "Add RAM",
+      "input": {
+        "vcpus": 2,
+        "memMib": 6144,
+        "diskGb": 80,
+        "hoursPerDay": 12
+      },
+      "context": {
+        "current": {
+          "vcpus": 2,
+          "memMib": 4096,
+          "diskGb": 80,
+          "pricingTerms": "allowance",
+          "usdPerHour": "0.013699"
+        }
+      },
+      "expected": {
+        "machineSize": {
+          "vcpus": 2,
+          "memMib": 6144,
+          "diskGb": 80
+        },
+        "label": "custom",
+        "isNoop": false,
+        "endsAllowance": true,
+        "includedVcpus": 3,
+        "extraVcpus": 0,
+        "ramCents": 1500,
+        "extraCpuCents": 0,
+        "diskCents": 300,
+        "monthlyCents": 1800,
+        "usdPerHour": "0.024658",
+        "hoursPerDay": 12,
+        "estimatedMonthlyCents": 900,
+        "storedRateAdjustmentCents": 0
+      }
+    },
+    {
+      "name": "Medium with standard disk",
+      "input": {
+        "vcpus": 4,
+        "memMib": 8192,
+        "diskGb": 160,
+        "hoursPerDay": 12
+      },
+      "context": {},
+      "expected": {
+        "machineSize": {
+          "vcpus": 4,
+          "memMib": 8192,
+          "diskGb": 160
+        },
+        "label": "m",
+        "isNoop": false,
+        "endsAllowance": false,
+        "includedVcpus": 4,
+        "extraVcpus": 0,
+        "ramCents": 2000,
+        "extraCpuCents": 0,
+        "diskCents": 700,
+        "monthlyCents": 2700,
+        "usdPerHour": "0.036986",
+        "hoursPerDay": 12,
+        "estimatedMonthlyCents": 1350,
+        "storedRateAdjustmentCents": 0
+      }
+    },
+    {
+      "name": "Large at cap",
+      "input": {
+        "preset": "l",
+        "diskGb": 300,
+        "hoursPerDay": 12
+      },
+      "context": {},
+      "expected": {
+        "machineSize": {
+          "vcpus": 6,
+          "memMib": 16384,
+          "diskGb": 300
+        },
+        "label": "l",
+        "isNoop": false,
+        "endsAllowance": false,
+        "includedVcpus": 8,
+        "extraVcpus": 0,
+        "ramCents": 4000,
+        "extraCpuCents": 0,
+        "diskCents": 1400,
+        "monthlyCents": 5400,
+        "usdPerHour": "0.073973",
+        "hoursPerDay": 12,
+        "estimatedMonthlyCents": 2700,
+        "storedRateAdjustmentCents": 0
+      }
+    },
+    {
+      "name": "Keep legacy disk",
+      "input": {
+        "vcpus": 5,
+        "memMib": 16384,
+        "diskGb": 320,
+        "hoursPerDay": 12
+      },
+      "context": {
+        "current": {
+          "vcpus": 6,
+          "memMib": 16384,
+          "diskGb": 320,
+          "pricingTerms": "allowance",
+          "usdPerHour": "0.054795"
+        }
+      },
+      "expected": {
+        "machineSize": {
+          "vcpus": 5,
+          "memMib": 16384,
+          "diskGb": 320
+        },
+        "label": "custom",
+        "isNoop": false,
+        "endsAllowance": true,
+        "includedVcpus": 8,
+        "extraVcpus": 0,
+        "ramCents": 4000,
+        "extraCpuCents": 0,
+        "diskCents": 1500,
+        "monthlyCents": 5500,
+        "usdPerHour": "0.075342",
+        "hoursPerDay": 12,
+        "estimatedMonthlyCents": 2750,
+        "storedRateAdjustmentCents": 0
+      }
+    },
+    {
+      "name": "Keep allowance",
+      "input": {
+        "preset": "s"
+      },
+      "context": {
+        "current": {
+          "vcpus": 2,
+          "memMib": 4096,
+          "diskGb": 80,
+          "pricingTerms": "allowance",
+          "usdPerHour": "0.013699"
+        }
+      },
+      "expected": {
+        "machineSize": {
+          "vcpus": 2,
+          "memMib": 4096,
+          "diskGb": 80
+        },
+        "label": "s",
+        "isNoop": true,
+        "endsAllowance": false,
+        "includedVcpus": 2,
+        "extraVcpus": 0,
+        "ramCents": 1000,
+        "extraCpuCents": 0,
+        "diskCents": 0,
+        "monthlyCents": 1000,
+        "usdPerHour": "0.013699",
+        "hoursPerDay": 24,
+        "estimatedMonthlyCents": 1000,
+        "storedRateAdjustmentCents": 0
+      }
+    },
+    {
+      "name": "Staff XL",
+      "input": {
+        "preset": "xl"
+      },
+      "context": {
+        "isMod": true
+      },
+      "expected": {
+        "machineSize": {
+          "vcpus": 12,
+          "memMib": 32768,
+          "diskGb": 20
+        },
+        "label": "xl",
+        "isNoop": false,
+        "endsAllowance": false,
+        "includedVcpus": 16,
+        "extraVcpus": 0,
+        "ramCents": 8000,
+        "extraCpuCents": 0,
+        "diskCents": 0,
+        "monthlyCents": 8000,
+        "usdPerHour": "0.109589",
+        "hoursPerDay": 24,
+        "estimatedMonthlyCents": 8000,
+        "storedRateAdjustmentCents": 0
+      }
+    },
+    {
+      "name": "Round half a cent up",
+      "input": {
+        "vcpus": 2,
+        "memMib": 2048,
+        "diskGb": 80,
+        "hoursPerDay": 6
+      },
+      "context": {},
+      "expected": {
+        "machineSize": {
+          "vcpus": 2,
+          "memMib": 2048,
+          "diskGb": 80
+        },
+        "label": "custom",
+        "isNoop": false,
+        "endsAllowance": false,
+        "includedVcpus": 1,
+        "extraVcpus": 1,
+        "ramCents": 500,
+        "extraCpuCents": 250,
+        "diskCents": 300,
+        "monthlyCents": 1050,
+        "usdPerHour": "0.014384",
+        "hoursPerDay": 6,
+        "estimatedMonthlyCents": 263,
+        "storedRateAdjustmentCents": 0
+      }
+    },
+    {
+      "name": "Short day",
+      "input": {
+        "vcpus": 6,
+        "memMib": 2048,
+        "diskGb": 300,
+        "hoursPerDay": 1
+      },
+      "context": {},
+      "expected": {
+        "machineSize": {
+          "vcpus": 6,
+          "memMib": 2048,
+          "diskGb": 300
+        },
+        "label": "custom",
+        "isNoop": false,
+        "endsAllowance": false,
+        "includedVcpus": 1,
+        "extraVcpus": 5,
+        "ramCents": 500,
+        "extraCpuCents": 1250,
+        "diskCents": 1400,
+        "monthlyCents": 3150,
+        "usdPerHour": "0.043151",
+        "hoursPerDay": 1,
+        "estimatedMonthlyCents": 131,
+        "storedRateAdjustmentCents": 0
+      }
+    },
+    {
+      "name": "Downsize compute",
+      "input": {
+        "preset": "xs",
+        "hoursPerDay": 8
+      },
+      "context": {
+        "current": {
+          "vcpus": 2,
+          "memMib": 4096,
+          "diskGb": 80,
+          "pricingTerms": "allowance",
+          "usdPerHour": "0.013699"
+        }
+      },
+      "expected": {
+        "machineSize": {
+          "vcpus": 1,
+          "memMib": 2048,
+          "diskGb": 80
+        },
+        "label": "xs",
+        "isNoop": false,
+        "endsAllowance": true,
+        "includedVcpus": 1,
+        "extraVcpus": 0,
+        "ramCents": 500,
+        "extraCpuCents": 0,
+        "diskCents": 300,
+        "monthlyCents": 800,
+        "usdPerHour": "0.010959",
+        "hoursPerDay": 8,
+        "estimatedMonthlyCents": 267,
+        "storedRateAdjustmentCents": 0
+      }
+    },
+    {
+      "name": "Keep measured pre-tier disk and historical rate",
+      "input": {
+        "preset": "m"
+      },
+      "context": {
+        "current": {
+          "vcpus": 4,
+          "memMib": 8192,
+          "diskGb": 30,
+          "pricingTerms": "allowance",
+          "usdPerHour": "0.030000"
+        }
+      },
+      "expected": {
+        "machineSize": {
+          "vcpus": 4,
+          "memMib": 8192,
+          "diskGb": 30
+        },
+        "label": "m",
+        "isNoop": true,
+        "endsAllowance": false,
+        "includedVcpus": 4,
+        "extraVcpus": 0,
+        "ramCents": 2000,
+        "extraCpuCents": 0,
+        "diskCents": 0,
+        "monthlyCents": 2190,
+        "usdPerHour": "0.030000",
+        "hoursPerDay": 24,
+        "estimatedMonthlyCents": 2190,
+        "storedRateAdjustmentCents": 190
+      }
+    }
+  ]
+}

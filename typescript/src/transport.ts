@@ -239,6 +239,11 @@ export class BoxTransport {
   }
 
   async request(id: string, request: ApiRequest): Promise<Response> {
+    // One ID through token refresh, re-resolution and transport retries.
+    request = {
+      ...request,
+      headers: { 'zipbox-operation-id': crypto.randomUUID(), ...request.headers }
+    }
     let box = await this.reach(id, request.signal)
     let unsentAttempt = 0
     let refreshed = false

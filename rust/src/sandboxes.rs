@@ -12,8 +12,9 @@ use crate::client::{decode_json, encode, json_body, Body, Zipbox};
 use crate::error::{Error, ErrorCode, Result};
 use crate::sandbox::Sandbox;
 use crate::types::{
-    CreateOptions, DeadlineOptions, DeleteOptions, ForkOptions, SandboxDeadline, SandboxDetail,
-    SandboxFork, SandboxInfo, TransitionCancelOutcome,
+    CreateOptions, DeadlineOptions, DeleteOptions, ForkOptions, ResizeConfirmation, ResizePreview,
+    ResizeResult, ResizeTarget, SandboxDeadline, SandboxDetail, SandboxFork, SandboxInfo,
+    TransitionCancelOutcome,
 };
 
 const READINESS: [&str; 7] = [
@@ -325,7 +326,7 @@ impl Sandboxes {
 
     /// The running box named `name`, creating it with the default options if the
     /// account has none. A paused box of that name is resumed. See
-    /// [`Sandboxes::get_or_create_with`] to create it with a tier, SSH key, mailbox,
+    /// [`Sandboxes::get_or_create_with`] to create it with a size, SSH key, mailbox,
     /// private mode, card image or delete deadline.
     pub async fn get_or_create(&self, name: &str) -> Result<Sandbox> {
         self.get_or_create_with(name, CreateOptions::default())
@@ -336,11 +337,11 @@ impl Sandboxes {
     /// none. `options.name` must be `None` or `name`
     /// ([`ErrorCode::InvalidRequest`] otherwise).
     ///
-    /// The options (tier, SSH key, mailbox, private, image, delete deadline) apply
+    /// The options (preset or size, SSH key, mailbox, private, image, delete deadline) apply
     /// only when a box is created. A box that already has this name is returned as
-    /// it is, even when it differs (another tier, not private, no deadline): that is
-    /// not an error and nothing is resized or armed. Check its tier and call
-    /// [`Sandboxes::set_tier`], or [`Sandboxes::set_deadline`], if it matters.
+    /// it is, even when it differs (another size or no deadline): that is
+    /// not an error and nothing is resized or armed. Check its size and call
+    /// [`Sandboxes::preview_resize`], or [`Sandboxes::set_deadline`], if it matters.
     pub async fn get_or_create_with(&self, name: &str, options: CreateOptions) -> Result<Sandbox> {
         if options.name.as_deref().is_some_and(|n| n != name) {
             return Err(Error::new(
@@ -448,7 +449,7 @@ impl Sandboxes {
         let mut waited = false;
         loop {
             let err = match self.lifecycle(id, "resume").await {
-                Err(err) if err.code == ErrorCode::Conflict => err,
+                Err(err) if err.code == ErrorCode::Conflict && !err.retryable => err,
                 other => return other,
             };
             let mut detail = self.detail_in_wait(id).await?;
@@ -497,8 +498,8 @@ impl Sandboxes {
         self.lifecycle(id, "reset").await.map(|_| ())
     }
 
-    /// Cancels the box's state change in flight (a pause, a resume, a restart, a tier
-    /// change) and returns it to where it was. Past the point of no return this fails
+    /// Cancels the box's state change in flight (a pause, a resume, a restart, a
+    /// resize) and returns it to where it was. Past the point of no return this fails
     /// with [`ErrorCode::Conflict`] carrying the server's reason. Not retried.
     pub async fn cancel_transition(&self, id: &str) -> Result<TransitionCancelOutcome> {
         #[derive(Deserialize)]
@@ -588,16 +589,47 @@ impl Sandboxes {
         }
     }
 
-    /// Moves a box to another tier (`xs` … `xxl`).
-    pub async fn set_tier(&self, id: &str, tier: &str) -> Result<()> {
-        self.forget(id);
-        self.client
-            .api_unit(
+    /// Preview the price and consequences without starting a resize.
+    pub async fn preview_resize(&self, id: &str, target: ResizeTarget) -> Result<ResizePreview> {
+        let preview: ResizePreview = self
+            .client
+            .api_json(
                 Method::POST,
-                &format!("/sandbox/{}/tier", encode(id)),
-                json_body(&serde_json::json!({ "tier": tier })),
+                &format!("/sandbox/{}/resize/preview", encode(id)),
+                json_body(&target),
             )
-            .await
+            .await?;
+        if preview.sandbox_id != id {
+            return Err(Error::new(
+                ErrorCode::Unavailable,
+                "preview for another box",
+            ));
+        }
+        Ok(preview)
+    }
+
+    /// Submit the exact confirmation once. Keep a copy to replay the same operation.
+    pub async fn resize(
+        &self,
+        id: &str,
+        confirmation: &ResizeConfirmation,
+    ) -> Result<ResizeResult> {
+        self.forget(id);
+        let receipt: ResizeResult = self
+            .client
+            .api_json(
+                Method::POST,
+                &format!("/sandbox/{}/resize", encode(id)),
+                json_body(confirmation),
+            )
+            .await?;
+        if receipt.request_id != confirmation.request_id {
+            return Err(Error::new(
+                ErrorCode::Unavailable,
+                "receipt for another request",
+            ));
+        }
+        Ok(receipt)
     }
 
     /// Sets or moves a box's delete deadline: at that time the server deletes the

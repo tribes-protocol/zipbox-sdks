@@ -68,7 +68,6 @@ const resumed = await zb.sandboxes.resume(id) // returns the box ready, files an
 // stop(id) and start(id) are aliases of pause(id) and resume(id): the same request, the same result
 await zb.sandboxes.restart(id) // files survive
 await zb.sandboxes.cancelTransition(id) // 'cleared' | 'cancelling' | 'none'; conflict past the point of no return
-await zb.sandboxes.setTier(id, 'm')
 await zb.sandboxes.delete(id) // permanent: nothing can be recovered. Returns once the box is gone ({ wait: false } to skip)
 const handle = zb.sandbox(id) // no network call
 ```
@@ -85,6 +84,36 @@ resume of a box still on its host). Otherwise the call waits on `GET /sandbox/:i
 which the server answers when the box gets there, with no deadline of its own; an older
 API without `/wait` is polled with backoff instead. A pause that is cancelled before it
 lands raises `conflict`.
+
+## Choose a size and preview a resize
+
+Use a preset or exact dimensions on creation. The helper takes vCPUs, GiB of RAM
+and total disk GB. For a preset with a specific disk, use `presetSize('m', 80)`.
+A preset alone starts with 20 GB and keeps the current disk on resize.
+
+```ts
+import { machineSize } from '@zipbox/sdk'
+
+const size = machineSize({ vcpus: 3, memGiB: 4, diskGiB: 80 })
+const box = await zb.sandboxes.create({ machineSize: size })
+const preview = await box.previewResize({ tier: 'm' })
+```
+
+To preview explicit dimensions, pass `{ machineSize: size }` as the target.
+CPU and RAM can move in either direction. Disk only grows. Show both sizes, rates
+and the cost breakdown from the preview. Stop on a no-op. If `restarts`
+is true, ask before restarting. Files stay and running programs stop. If `starts`
+is true, the box is not running, so ask “Resize and start
+this box at this rate? It is not running now and bills once it starts.” Ask separately
+before permanently giving up grandfathered free disk. Even a CPU-only change can
+end that benefit. Call `box.resize(confirmation)` with a `ResizeConfirmation`
+only after approval. Copy the resolved size, revision, price version and full
+monthly cents. Set `confirmRestart` to `restarts`.
+Keep one UUID per operation and reuse it for identical retries.
+On `pricing_revision_stale`, show the fresh preview and ask again. For
+`machine_size_unplaceable`, choose another size.
+See the [interactive examples](https://zipbox.ai/docs/examples#resize-a-box) and
+[confirmation fields](https://zipbox.ai/docs/http-api#preview-and-confirm-a-resize).
 
 ## Delete deadline
 
@@ -240,7 +269,10 @@ await zb.account.usage()
 Every failure is a `ZipboxError` with `code` (`invalid_request`, `unauthorized`,
 `forbidden`, `not_found`, `insufficient_credits`, `conflict`, `rate_limited`,
 `box_not_running`, `unavailable`, `machine_limit_reached`, `box_key_changed`, `tailnet_not_connected`,
-`tailscale_unavailable_egress_lockdown`, `tailscale_requires_update`, `box_private_unreachable`), `status`,
+`tailscale_unavailable_egress_lockdown`, `tailscale_requires_update`, `box_private_unreachable`,
+`name_taken`, `source_unsupported`, `source_busy`, `pause_required`, `requires_interactive`,
+`idempotency_mismatch`, `source_gone`, `identity_reused`, `copy_failed`, `start_failed`,
+`pricing_revision_stale`, `machine_size_unplaceable`), `status`,
 `requestId`, `retryable`, `retryAfterMs` and `docsUrl`.
 
 Every wait (`create`, `getOrCreate`, `waitReady`, `resume`, `fork`) reads the box's `readiness`
@@ -248,7 +280,8 @@ from `GET /sandbox/:id/wait`: it asks again while the box is `settling`, with no
 retryable failed read waits on a backoff ladder), returns on `ready` or, for a private box,
 `awaits_tailnet`, and raises on the rest, never retryable: paused `box_not_running`, a failed
 start `start_failed`, deleting or gone `conflict`. Rows carry `phase` and `allowedActions`; a detail also carries `readiness`.
-One retry rule: an error is retried when its `retryable` is true.
+Reads, `create` and `fork` are retried when the error's `retryable` is true. Any other call raises the
+error: wait, then call it again.
 
 A created box's `baseUrl` changes once, to `box--<name>`, a few minutes after create, and
 the SDK follows it. A box call that fails before anything was sent (connect, DNS, TLS

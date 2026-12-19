@@ -105,6 +105,9 @@ fn create_options(args: &Value) -> CreateOptions {
     CreateOptions {
         name: args["name"].as_str().map(str::to_string),
         tier: args["tier"].as_str().map(str::to_string),
+        machine_size: args
+            .get("machineSize")
+            .map(|v| serde_json::from_value(v.clone()).unwrap()),
         ssh_public_key: args["sshPublicKey"].as_str().map(str::to_string),
         mailbox: args["mailbox"].as_bool(),
         private: args["private"].as_bool(),
@@ -178,11 +181,28 @@ async fn run_op(zb: &Zipbox, op: &str, args: &Value) -> Result<Value, Error> {
             )
             .await
             .map(|_| Value::Null),
-        "sandboxes.setTier" => zb
-            .sandboxes()
-            .set_tier(arg(args, "id"), arg(args, "tier"))
-            .await
-            .map(|_| Value::Null),
+        "sandboxes.previewResize" => {
+            let target = if let Some(tier) = args["tier"].as_str() {
+                zipbox::ResizeTarget::Tier(tier.into())
+            } else {
+                zipbox::ResizeTarget::MachineSize(
+                    serde_json::from_value(args["machineSize"].clone()).unwrap(),
+                )
+            };
+            Ok(to(serde_json::to_value(
+                zb.sandboxes()
+                    .preview_resize(arg(args, "id"), target)
+                    .await?,
+            )))
+        }
+        "sandboxes.resize" => {
+            let confirmation = serde_json::from_value(args.clone()).unwrap();
+            Ok(to(serde_json::to_value(
+                zb.sandboxes()
+                    .resize(arg(args, "id"), &confirmation)
+                    .await?,
+            )))
+        }
         "sandbox.exec" => {
             let out = zb.sandbox(arg(args, "id")).exec(arg(args, "cmd")).await?;
             Ok(to(serde_json::to_value(out)))
@@ -325,6 +345,7 @@ async fn run_op(zb: &Zipbox, op: &str, args: &Value) -> Result<Value, Error> {
 fn error_json(err: &Error) -> Value {
     json!({
         "code": err.code.as_str(),
+        "preview":err.preview,
         "status": err.status,
         "requestId": err.request_id,
         "docsUrl": err.docs_url,

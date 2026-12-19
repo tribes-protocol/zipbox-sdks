@@ -24,18 +24,50 @@ async fn main() -> zipbox::Result<()> {
 }
 ```
 
+## Choose a size and preview a resize
+
+Use a preset or exact dimensions on creation. The helper takes vCPUs, GiB of RAM
+and total disk GB. For a preset with a specific disk, use `zipbox::MachineSize::preset("m", 80)` (returns an `Option`).
+A preset alone starts with 20 GB and keeps the current disk on resize.
+
+```rust
+let opts = zipbox::CreateOptions {
+    machine_size: Some(zipbox::MachineSize::new(3, 4, 80)),
+    ..Default::default()
+};
+let sandbox = zb.sandboxes().create(opts).await?;
+let target = zipbox::ResizeTarget::Tier("m".into());
+let preview = sandbox.preview_resize(target).await?;
+```
+
+To preview explicit dimensions, pass `zipbox::ResizeTarget::MachineSize(size)` as the target.
+CPU and RAM can move in either direction. Disk only grows. Show both sizes, rates
+and the cost breakdown from the preview. Stop on a no-op. If `restarts`
+is true, ask before restarting. Files stay and running programs stop. If `starts`
+is true, the box is not running, so ask “Resize and start
+this box at this rate? It is not running now and bills once it starts.” Ask separately
+before permanently giving up grandfathered free disk. Even a CPU-only change can
+end that benefit. Call `sandbox.resize(&confirmation).await` with a `ResizeConfirmation`
+only after approval. Copy the resolved size, revision, price version and full
+monthly cents. Set `confirm_restart` to `restarts`.
+Keep one UUID per operation and reuse it for identical retries.
+On `pricing_revision_stale`, show the fresh preview and ask again. For
+`machine_size_unplaceable`, choose another size.
+See the [interactive examples](https://zipbox.ai/docs/examples#resize-a-box) and
+[confirmation fields](https://zipbox.ai/docs/http-api#preview-and-confirm-a-resize).
+
 ## What you can do
 
-| Area      | Calls                                                                                                                                                                                                   |
-| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Lifecycle | `zb.sandboxes().create / get_or_create / get_or_create_with / list / get / wait_ready / pause / resume / restart / cancel_transition / delete / delete_with / set_tier / set_deadline / clear_deadline` |
-| Fork      | `zb.sandboxes().fork(source_id, ForkOptions::new(name, policy))` → the new box; `get_fork(child_id)`; `sandbox.fork(options)`, `sandbox.fork_status()`                                                  |
-| Commands  | `sandbox.exec`, `exec_with`, `exec_stream` (`Stream` of events), `exec_background` → `Command` (`get`, `events(since)`, `wait`, `stdin`, `close_stdin`, `signal`), `run_code`, `run_code_with`          |
-| Files     | `sandbox.files().read / read_text / write / list / stat / mkdir / move_to / copy / delete / upload / download`                                                                                          |
-| Terminal  | `sandbox.pty().create(PtyOptions)` / `attach(session_id, PtyOptions)` → `Pty` (`Stream` of `PtyEvent`, `write`, `resize`, `takeover`, `detach`, `close`)                                                |
-| Previews  | `sandbox.preview().create(port, label)` → `https://<label>--<name>.zbox.sh` (private box: `https://<label>.<name>.zbox.sh`); `remove(label)`                                                            |
-| Other     | `sandbox.logs(LogOptions { since, lines, unit })`, `ssh_info`, `screenshot`; `zb.account().balance / usage / whoami`                                                                                    |
-| Tailscale | `sandbox.tailscale().status / connect(auth_key) / disconnect`; `sandbox.set_private(enabled)`; `CreateOptions { private: Some(true), .. }`                                                              |
+| Area      | Calls                                                                                                                                                                                                                  |
+| --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Lifecycle | `zb.sandboxes().create / get_or_create / get_or_create_with / list / get / wait_ready / pause / resume / restart / cancel_transition / delete / delete_with / preview_resize / resize / set_deadline / clear_deadline` |
+| Fork      | `zb.sandboxes().fork(source_id, ForkOptions::new(name, policy))` → the new box; `get_fork(child_id)`; `sandbox.fork(options)`, `sandbox.fork_status()`                                                                 |
+| Commands  | `sandbox.exec`, `exec_with`, `exec_stream` (`Stream` of events), `exec_background` → `Command` (`get`, `events(since)`, `wait`, `stdin`, `close_stdin`, `signal`), `run_code`, `run_code_with`                         |
+| Files     | `sandbox.files().read / read_text / write / list / stat / mkdir / move_to / copy / delete / upload / download`                                                                                                         |
+| Terminal  | `sandbox.pty().create(PtyOptions)` / `attach(session_id, PtyOptions)` → `Pty` (`Stream` of `PtyEvent`, `write`, `resize`, `takeover`, `detach`, `close`)                                                               |
+| Previews  | `sandbox.preview().create(port, label)` → `https://<label>--<name>.zbox.sh` (private box: `https://<label>.<name>.zbox.sh`); `remove(label)`                                                                           |
+| Other     | `sandbox.logs(LogOptions { since, lines, unit })`, `ssh_info`, `screenshot`; `zb.account().balance / usage / whoami`                                                                                                   |
+| Tailscale | `sandbox.tailscale().status / connect(auth_key) / disconnect`; `sandbox.set_private(enabled)`; `CreateOptions { private: Some(true), .. }`                                                                             |
 
 - A command that exits non-zero is a result (`ExecResult::exit_code`), never an error.
 - Every failure is a `zipbox::Error` with a stable `code` (`not_found`, `rate_limited`, …)
@@ -109,7 +141,8 @@ for it. A resume on a box whose Pause is still landing waits it out first. `crea
 returns at once when the server bound a booted machine inside the request. `stop` and
 `start` are aliases of `pause` and `resume`: the same request and the same result.
 A box call whose request never reached the box runs this same wait before it retries.
-One retry rule: an error is retried when its `retryable` is true.
+Reads, `create` and `fork` are retried when the error's `retryable` is true. Any other call raises the
+error: wait, then call it again.
 
 ## Fork a box
 

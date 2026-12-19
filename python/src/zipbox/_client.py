@@ -19,7 +19,11 @@ from zipbox._models import (
     FileEntry,
     ForkSourcePolicy,
     Language,
+    MachineSize,
     Preview,
+    ResizeConfirmation,
+    ResizePreview,
+    ResizeResult,
     SandboxDeadline,
     SandboxDetail,
     SandboxFork,
@@ -125,6 +129,7 @@ class Sandboxes:
         *,
         name: str | None = None,
         tier: Tier | None = None,
+        machine_size: MachineSize | None = None,
         ssh_public_key: str | None = None,
         mailbox: bool | None = None,
         private: bool | None = None,
@@ -155,6 +160,7 @@ class Sandboxes:
             self._client._core.create(
                 name=name,
                 tier=tier,
+                machine_size=machine_size,
                 ssh_public_key=ssh_public_key,
                 mailbox=mailbox,
                 private=private,
@@ -170,6 +176,7 @@ class Sandboxes:
         name: str,
         *,
         tier: Tier | None = None,
+        machine_size: MachineSize | None = None,
         ssh_public_key: str | None = None,
         mailbox: bool | None = None,
         private: bool | None = None,
@@ -180,16 +187,17 @@ class Sandboxes:
         """Return the live box named ``name`` (resuming it if paused), or create it with
         these options.
 
-        The options (tier, SSH key, mailbox, private, image, delete deadline) apply only
+        The options (preset or size, SSH key, mailbox, private, image, delete deadline) apply only
         when a box is created. A box that already has this name is returned as it is,
-        even when it differs (another tier, not private, no deadline): that is not an
-        error and nothing is resized or armed. Check ``box.info.tier`` and call
-        ``set_tier``, or ``set_deadline``, if it matters.
+        even when it differs (another size or no deadline): that is not an
+        error and nothing is resized or armed. Check ``box.info.machine_size`` and call
+        ``preview_resize``, or ``set_deadline``, if it matters.
         """
         detail = self._client._run(
             self._client._core.get_or_create(
                 name,
                 tier=tier,
+                machine_size=machine_size,
                 ssh_public_key=ssh_public_key,
                 mailbox=mailbox,
                 private=private,
@@ -305,9 +313,17 @@ class Sandboxes:
         """
         self._client._run(self._client._core.delete(sandbox_id, wait=wait))
 
-    def set_tier(self, sandbox_id: str, tier: Tier) -> None:
-        """Move a box to another tier."""
-        self._client._run(self._client._core.lifecycle(sandbox_id, "tier", {"tier": tier}))
+    def preview_resize(
+        self, sandbox_id: str, *, tier: Tier | None = None, machine_size: MachineSize | None = None
+    ) -> ResizePreview:
+        """Preview a preset or exact shape without starting a resize."""
+        return self._client._run(
+            self._client._core.preview_resize(sandbox_id, tier=tier, machine_size=machine_size)
+        )
+
+    def resize(self, sandbox_id: str, confirmation: ResizeConfirmation) -> ResizeResult:
+        """Submit the exact confirmation. A pending receipt has yet to commit."""
+        return self._client._run(self._client._core.resize(sandbox_id, confirmation))
 
     def set_deadline(
         self,
@@ -491,9 +507,15 @@ class Sandbox:
         """Delete this box, permanently and at once (see ``Sandboxes.delete``)."""
         self._client.sandboxes.delete(self.id, wait=wait)
 
-    def set_tier(self, tier: Tier) -> None:
-        """Move this box to another tier."""
-        self._client.sandboxes.set_tier(self.id, tier)
+    def preview_resize(
+        self, *, tier: Tier | None = None, machine_size: MachineSize | None = None
+    ) -> ResizePreview:
+        """Preview a preset or exact shape without starting a resize."""
+        return self._client.sandboxes.preview_resize(self.id, tier=tier, machine_size=machine_size)
+
+    def resize(self, confirmation: ResizeConfirmation) -> ResizeResult:
+        """Submit the exact confirmation. A pending receipt has yet to commit."""
+        return self._client.sandboxes.resize(self.id, confirmation)
 
     def set_deadline(
         self,

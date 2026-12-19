@@ -101,7 +101,7 @@
           "ipv6": "2a01::1",
           "status": "running",
           "tier": "s",
-          "pendingTier": null,
+          "pendingResize": null,
           "isArchived": false,
           "createdAt": "2026-11-09T00:00:00.000Z",
           "updatedAt": "2026-11-09T00:00:00.000Z",

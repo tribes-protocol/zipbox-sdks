@@ -58,7 +58,7 @@ curl -fsSL https://zipbox.ai/install.sh | sh
 
 ## Open a box and run a command
 
-`getOrCreate` returns the box with that name, creating it (and waiting until it is ready) the first time. It takes the same options as `create` (`tier`, `sshPublicKey`, `mailbox`, `private`, `imageUrl`) and applies them only when it creates the box; a box that already has the name comes back as it is.
+`getOrCreate` returns the box with that name, creating it (and waiting until it is ready) the first time. It takes the same options as `create` (`tier` or `machineSize`, `sshPublicKey`, `mailbox`, `private`, `imageUrl`) and applies them only when it creates the box; a box that already has the name comes back as it is.
 
 A box created with an API key (`ZIPBOX_API_KEY`) is a clean Debian machine with `python3`, `node`, `npm`, `git` and `curl`. It runs no coding agent and installs none; install what you need with `exec`, for example `npm install -g @earendil-works/pi-coding-agent`.
 

@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any, Literal
+from typing import Any, Literal, TypeVar
 
-Tier = Literal["xs", "s", "m", "l", "xl", "xxl", "enterprise"]
+Tier = Literal["xs", "s", "m", "l", "xl"]
 Language = Literal["python", "node", "bash"]
 Signal = Literal["TERM", "KILL", "INT", "HUP", "QUIT"]
 CommandState = Literal["running", "exited", "unknown"]
@@ -190,6 +190,212 @@ class SandboxFork:
         )
 
 
+_Scalar = TypeVar("_Scalar", str, int, bool)
+
+
+def _resize_value(value: object, kind: type[_Scalar]) -> _Scalar:
+    if not isinstance(value, kind) or (kind is int and isinstance(value, bool)):
+        raise ValueError("Invalid resize field")
+    return value
+
+
+@dataclass(frozen=True)
+class MachineSize:
+    """Exact dimensions in vCPUs, MiB of RAM and GB of disk."""
+
+    vcpus: int
+    mem_mib: int
+    disk_gb: int
+
+    @classmethod
+    def from_json(cls, data: object) -> MachineSize:
+        if not isinstance(data, dict):
+            raise ValueError("Expected MachineSize")
+        return cls(
+            vcpus=_resize_value(data["vcpus"], int),
+            mem_mib=_resize_value(data["memMib"], int),
+            disk_gb=_resize_value(data["diskGb"], int),
+        )
+
+    def to_json(self) -> dict[str, object]:
+        return {"vcpus": self.vcpus, "memMib": self.mem_mib, "diskGb": self.disk_gb}
+
+
+@dataclass(frozen=True)
+class PendingResize:
+    """In-flight change. The committed shape and price remain in effect until success."""
+
+    request_id: str
+    source_revision: int
+    target: MachineSize
+    monthly_cents: int | None
+    usd_per_hour: str | None
+    price_version: int
+    ends_allowance: bool
+    was_running: bool
+
+    @classmethod
+    def from_json(cls, data: object) -> PendingResize:
+        if not isinstance(data, dict):
+            raise ValueError("Expected PendingResize")
+        return cls(
+            request_id=_resize_value(data["requestId"], str),
+            source_revision=_resize_value(data["sourceRevision"], int),
+            target=MachineSize.from_json(data["target"]),
+            monthly_cents=_opt_int(data.get("monthlyCents")),
+            usd_per_hour=_opt_str(data.get("usdPerHour")),
+            price_version=_resize_value(data["priceVersion"], int),
+            ends_allowance=_resize_value(data["endsAllowance"], bool),
+            was_running=_resize_value(data["wasRunning"], bool),
+        )
+
+
+@dataclass(frozen=True)
+class MachineQuote:
+    """Server quote. Monthly amounts are integer cents. Hourly USD is a six-place string."""
+
+    machine_size: MachineSize
+    label: str
+    is_noop: bool
+    ends_allowance: bool
+    included_vcpus: int
+    extra_vcpus: int
+    ram_cents: int
+    extra_cpu_cents: int
+    disk_cents: int
+    stored_rate_adjustment_cents: int
+    monthly_cents: int
+    usd_per_hour: str
+    hours_per_day: int
+    estimated_monthly_cents: int
+
+    @classmethod
+    def from_json(cls, data: object) -> MachineQuote:
+        if not isinstance(data, dict):
+            raise ValueError("Expected MachineQuote")
+        return cls(
+            machine_size=MachineSize.from_json(data["machineSize"]),
+            label=_resize_value(data["label"], str),
+            is_noop=_resize_value(data["isNoop"], bool),
+            ends_allowance=_resize_value(data["endsAllowance"], bool),
+            included_vcpus=_resize_value(data["includedVcpus"], int),
+            extra_vcpus=_resize_value(data["extraVcpus"], int),
+            ram_cents=_resize_value(data["ramCents"], int),
+            extra_cpu_cents=_resize_value(data["extraCpuCents"], int),
+            disk_cents=_resize_value(data["diskCents"], int),
+            stored_rate_adjustment_cents=_resize_value(data["storedRateAdjustmentCents"], int),
+            monthly_cents=_resize_value(data["monthlyCents"], int),
+            usd_per_hour=_resize_value(data["usdPerHour"], str),
+            hours_per_day=_resize_value(data["hoursPerDay"], int),
+            estimated_monthly_cents=_resize_value(data["estimatedMonthlyCents"], int),
+        )
+
+
+@dataclass(frozen=True)
+class CurrentPrice:
+    """Current committed shape, terms and rate."""
+
+    machine_size: MachineSize
+    pricing_terms: str
+    usd_per_hour: str
+    monthly_cents: int
+
+    @classmethod
+    def from_json(cls, data: object) -> CurrentPrice:
+        if not isinstance(data, dict):
+            raise ValueError("Expected CurrentPrice")
+        return cls(
+            machine_size=MachineSize.from_json(data["machineSize"]),
+            pricing_terms=_resize_value(data["pricingTerms"], str),
+            usd_per_hour=_resize_value(data["usdPerHour"], str),
+            monthly_cents=_resize_value(data["monthlyCents"], int),
+        )
+
+
+@dataclass(frozen=True)
+class ResizePreview:
+    """Read-only preview tied to one box and price version. Show it before asking for consent."""
+
+    sandbox_id: str
+    pricing_revision: int
+    price_version: int
+    current: CurrentPrice
+    target: MachineQuote
+    starts: bool
+    restarts: bool
+
+    @classmethod
+    def from_json(cls, data: object) -> ResizePreview:
+        if not isinstance(data, dict):
+            raise ValueError("Expected ResizePreview")
+        return cls(
+            sandbox_id=_resize_value(data["sandboxId"], str),
+            pricing_revision=_resize_value(data["pricingRevision"], int),
+            price_version=_resize_value(data["priceVersion"], int),
+            current=CurrentPrice.from_json(data["current"]),
+            target=MachineQuote.from_json(data["target"]),
+            starts=_resize_value(data["starts"], bool),
+            restarts=_resize_value(data["restarts"], bool),
+        )
+
+
+@dataclass(frozen=True)
+class ResizeConfirmation:
+    """Echo the resolved target, revision, version and full monthly cents.
+
+    Reuse the request ID only for the identical operation. Never infer consent.
+    """
+
+    machine_size: MachineSize
+    expected_revision: int
+    price_version: int
+    expected_monthly_cents: int
+    request_id: str
+    confirm_restart: bool
+    acknowledge_allowance: bool
+
+    def to_json(self) -> dict[str, object]:
+        return {
+            "machineSize": self.machine_size.to_json(),
+            "expectedRevision": self.expected_revision,
+            "priceVersion": self.price_version,
+            "expectedMonthlyCents": self.expected_monthly_cents,
+            "requestId": self.request_id,
+            "confirmRestart": self.confirm_restart,
+            "acknowledgeAllowance": self.acknowledge_allowance,
+        }
+
+
+@dataclass(frozen=True)
+class ResizeResult:
+    """Resize receipt. A pending change has yet to commit."""
+
+    request_id: str
+    machine_size: MachineSize
+    status: str
+
+    @classmethod
+    def from_json(cls, data: object) -> ResizeResult:
+        if not isinstance(data, dict):
+            raise ValueError("Expected ResizeResult")
+        return cls(
+            request_id=_resize_value(data["requestId"], str),
+            machine_size=MachineSize.from_json(data["machineSize"]),
+            status=_resize_value(data["status"], str),
+        )
+
+
+def machine_size(vcpus: int, mem_gib: int, disk_gib: int = 20) -> MachineSize:
+    """Convert a new size to wire units."""
+    return MachineSize(vcpus, mem_gib * 1024, disk_gib)
+
+
+def preset_size(tier: Tier, disk_gib: int = 20) -> MachineSize:
+    """Expand a preset. For a resize keeping the disk, pass tier directly to preview_resize."""
+    vcpus, ram = {"xs": (1, 2), "s": (2, 4), "m": (4, 8), "l": (6, 16), "xl": (12, 32)}[tier]
+    return machine_size(vcpus, ram, disk_gib)
+
+
 @dataclass(frozen=True)
 class SandboxInfo:
     """One box, as ``GET /sandbox`` lists it."""
@@ -203,7 +409,11 @@ class SandboxInfo:
     # still landing.
     status: str
     tier: str | None
-    pending_tier: str | None
+    machine_size: MachineSize | None
+    pricing_revision: int | None
+    pricing_terms: str | None
+    usd_per_hour: str | None
+    pending_resize: PendingResize | None
     is_archived: bool | None
     cpu_pct: float | None
     mem_pct: float | None
@@ -246,7 +456,15 @@ class SandboxInfo:
             ipv6=_opt_str(data.get("ipv6")),
             status=str(data.get("status", "")),
             tier=_opt_str(data.get("tier")),
-            pending_tier=_opt_str(data.get("pendingTier")),
+            machine_size=MachineSize.from_json(data["machineSize"])
+            if data.get("machineSize") is not None
+            else None,
+            pricing_revision=_opt_int(data.get("pricingRevision")),
+            pricing_terms=_opt_str(data.get("pricingTerms")),
+            usd_per_hour=_opt_str(data.get("usdPerHour")),
+            pending_resize=PendingResize.from_json(data["pendingResize"])
+            if data.get("pendingResize") is not None
+            else None,
             is_archived=data.get("isArchived")
             if isinstance(data.get("isArchived"), bool)
             else None,

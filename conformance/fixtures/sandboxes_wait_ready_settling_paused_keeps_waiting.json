@@ -1,6 +1,6 @@
 {
   "name": "sandboxes_wait_ready_settling_paused_keeps_waiting",
-  "description": "An upgrade's second leg reads paused with pendingTier and readiness settling: the wait keeps polling until the box is ready. The SDK never decides that paused is paused.",
+  "description": "A resize in progress reads paused with pendingResize and readiness settling: the wait keeps polling until the box is ready. The SDK never decides that paused is paused.",
   "call": {
     "op": "sandboxes.waitReady",
     "args": {
@@ -25,7 +25,20 @@
           "ipv6": "2a01::1",
           "status": "paused",
           "tier": "s",
-          "pendingTier": "m",
+          "pendingResize": {
+            "requestId": "83eb8c82-077b-44b8-abf6-9a450ee11ab1",
+            "sourceRevision": 2,
+            "target": {
+              "vcpus": 4,
+              "memMib": 8192,
+              "diskGb": 80
+            },
+            "monthlyCents": 2300,
+            "usdPerHour": "0.031507",
+            "priceVersion": 1,
+            "endsAllowance": true,
+            "wasRunning": true
+          },
           "isArchived": true,
           "createdAt": "2026-11-09T00:00:00.000Z",
           "updatedAt": "2026-11-09T00:00:00.000Z",
@@ -55,7 +68,7 @@
           "ipv6": "2a01::1",
           "status": "running",
           "tier": "m",
-          "pendingTier": null,
+          "pendingResize": null,
           "isArchived": false,
           "createdAt": "2026-11-09T00:00:00.000Z",
           "updatedAt": "2026-11-09T00:00:00.000Z",

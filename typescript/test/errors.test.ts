@@ -34,6 +34,17 @@ describe('errors', () => {
     expect(error.docsUrl).toBe('https://zipbox.ai/docs/errors#rate_limited')
   })
 
+  it('keeps the retry instruction and retryable flag on a busy lifecycle conflict', () => {
+    const message =
+      'Another operation is in progress on this box. Wait for it to finish, then retry the same request.'
+    const error = errorFromResponse({
+      status: 409,
+      headers: new Headers(),
+      body: { error: { code: 'conflict', message, retryable: true } }
+    })
+    expect(error).toMatchObject({ code: 'conflict', status: 409, message, retryable: true })
+  })
+
   it("keeps a box route's plain message", () => {
     const error = errorFromResponse({
       status: 404,

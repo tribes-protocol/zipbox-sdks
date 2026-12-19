@@ -35,7 +35,7 @@
             "ipv6": null,
             "status": "provisioning",
             "tier": "s",
-            "pendingTier": null,
+            "pendingResize": null,
             "isArchived": false,
             "privateMode": false,
             "tailscale": null,

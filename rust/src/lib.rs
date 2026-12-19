@@ -52,8 +52,10 @@ pub use sandbox::{Previews, Sandbox};
 pub use sandboxes::Sandboxes;
 pub use tailscale::Tailscale;
 pub use types::{
-    CreateOptions, DeadlineOptions, DeleteOptions, ExecEvent, ExecOptions, ExecRecord, ExecResult,
-    FileEntry, FileKind, ForkError, ForkOptions, ForkSourcePolicy, Language, LogOptions,
-    OutputStream, Preview, PtyOptions, SandboxDeadline, SandboxDetail, SandboxFork, SandboxInfo,
-    Signal, SshInfo, TailscalePeer, TailscaleStatus, TransitionCancelOutcome,
+    CreateOptions, CurrentPrice, DeadlineOptions, DeleteOptions, ExecEvent, ExecOptions,
+    ExecRecord, ExecResult, FileEntry, FileKind, ForkError, ForkOptions, ForkSourcePolicy,
+    Language, LogOptions, MachineQuote, MachineSize, OutputStream, PendingResize, Preview,
+    PtyOptions, ResizeConfirmation, ResizePreview, ResizeResult, ResizeTarget, SandboxDeadline,
+    SandboxDetail, SandboxFork, SandboxInfo, Signal, SshInfo, TailscalePeer, TailscaleStatus,
+    TransitionCancelOutcome,
 };

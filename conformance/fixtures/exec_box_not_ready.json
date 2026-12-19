@@ -26,7 +26,7 @@
           "ipv6": "2a01::1",
           "status": "paused",
           "tier": "s",
-          "pendingTier": null,
+          "pendingResize": null,
           "isArchived": true,
           "cpuPct": 3,
           "memPct": 10,

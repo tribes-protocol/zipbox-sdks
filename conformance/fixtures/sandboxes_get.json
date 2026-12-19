@@ -25,7 +25,20 @@
           "ipv6": "2a01::1",
           "status": "running",
           "tier": "s",
-          "pendingTier": null,
+          "pendingResize": {
+            "requestId": "83eb8c82-077b-44b8-abf6-9a450ee11ab1",
+            "sourceRevision": 2,
+            "target": {
+              "vcpus": 2,
+              "memMib": 4096,
+              "diskGb": 100
+            },
+            "monthlyCents": 1400,
+            "usdPerHour": "0.019178",
+            "priceVersion": 1,
+            "endsAllowance": true,
+            "wasRunning": true
+          },
           "isArchived": false,
           "cpuPct": 3,
           "memPct": 10,
@@ -37,7 +50,15 @@
           "boxToken": "bt_test_token",
           "phase": "running",
           "allowedActions": ["pause", "restart", "delete", "fork"],
-          "readiness": "ready"
+          "readiness": "ready",
+          "pricingRevision": 2,
+          "pricingTerms": "allowance",
+          "machineSize": {
+            "vcpus": 2,
+            "memMib": 4096,
+            "diskGb": 80
+          },
+          "usdPerHour": "0.013699"
         }
       }
     }
@@ -50,7 +71,29 @@
       "baseUrl": "{{BASE}}",
       "phase": "running",
       "allowedActions": ["pause", "restart", "delete", "fork"],
-      "readiness": "ready"
+      "readiness": "ready",
+      "pricingRevision": 2,
+      "pricingTerms": "allowance",
+      "machineSize": {
+        "vcpus": 2,
+        "memMib": 4096,
+        "diskGb": 80
+      },
+      "usdPerHour": "0.013699",
+      "pendingResize": {
+        "requestId": "83eb8c82-077b-44b8-abf6-9a450ee11ab1",
+        "sourceRevision": 2,
+        "target": {
+          "vcpus": 2,
+          "memMib": 4096,
+          "diskGb": 100
+        },
+        "monthlyCents": 1400,
+        "usdPerHour": "0.019178",
+        "priceVersion": 1,
+        "endsAllowance": true,
+        "wasRunning": true
+      }
     }
   }
 }

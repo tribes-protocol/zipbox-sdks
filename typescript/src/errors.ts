@@ -1,3 +1,6 @@
+import { isResizePreview } from './guards.js'
+import type { ResizePreview } from './types.js'
+
 /** Every public error code. The code is the contract; the message is for humans. */
 export type ZipboxErrorCode =
   | 'invalid_request'
@@ -44,6 +47,10 @@ export type ZipboxErrorCode =
   | 'copy_failed'
   /** Fork: the new box failed to boot. */
   | 'start_failed'
+  /** Resize: no public host could hold this size even empty. A smaller size may fit. */
+  | 'machine_size_unplaceable'
+  /** Resize: the quote was built under another pricing revision; review the refreshed preview and ask again. */
+  | 'pricing_revision_stale'
 
 const ERROR_CODES: readonly ZipboxErrorCode[] = [
   'invalid_request',
@@ -70,7 +77,9 @@ const ERROR_CODES: readonly ZipboxErrorCode[] = [
   'source_gone',
   'identity_reused',
   'copy_failed',
-  'start_failed'
+  'start_failed',
+  'machine_size_unplaceable',
+  'pricing_revision_stale'
 ]
 
 const DOCS_ERRORS_URL = 'https://zipbox.ai/docs/errors'
@@ -78,6 +87,7 @@ const DOCS_ERRORS_URL = 'https://zipbox.ai/docs/errors'
 /** Constructor parameters of {@link ZipboxError}. */
 export interface ZipboxErrorInit {
   code: ZipboxErrorCode
+  preview?: ResizePreview
   message: string
   status?: number | null
   requestId?: string | null
@@ -89,6 +99,8 @@ export interface ZipboxErrorInit {
 export class ZipboxError extends Error {
   /** Public error code; see https://zipbox.ai/docs/errors. */
   readonly code: ZipboxErrorCode
+  /** Fresh server quote on pricing_revision_stale. Requires a new decision. */
+  readonly preview?: ResizePreview
   /** HTTP status, when the failure was an HTTP response. */
   readonly status: number | null
   readonly requestId: string | null
@@ -102,6 +114,7 @@ export class ZipboxError extends Error {
     super(init.message)
     this.name = 'ZipboxError'
     this.code = init.code
+    this.preview = init.preview
     this.status = init.status ?? null
     this.requestId = init.requestId ?? null
     this.retryable = init.retryable ?? isRetryableCode(init.code)
@@ -152,6 +165,8 @@ function isRetryableCode(code: ZipboxErrorCode): boolean {
     case 'identity_reused':
     case 'copy_failed':
     case 'start_failed':
+    case 'machine_size_unplaceable':
+    case 'pricing_revision_stale':
       return false
   }
 }
@@ -213,6 +228,7 @@ export function errorFromResponse(params: {
       typeof envelope.retryAfterMs === 'number' ? envelope.retryAfterMs : retryAfterHeader
     return new ZipboxError({
       code: envelope.code,
+      ...(isResizePreview(envelope.preview) ? { preview: envelope.preview } : {}),
       message: typeof envelope.message === 'string' ? envelope.message : envelope.code,
       status: params.status,
       requestId: typeof envelope.requestId === 'string' ? envelope.requestId : headerRequestId,

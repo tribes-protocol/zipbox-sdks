@@ -904,7 +904,10 @@ func TestNotReadyReadAndLifecycleCallsDropCachedCredentials(t *testing.T) {
 		}
 		io.WriteString(w, `{"id":"sbx_1","status":"paused","readiness":"paused","createdAt":"2026-10-19T00:00:00Z","updatedAt":"2026-10-19T00:00:00Z","ready":false}`)
 	})
-	for _, action := range []string{"/pause", "/reset", "/tier"} {
+	mux.HandleFunc("/sandbox/sbx_1/resize", func(w http.ResponseWriter, r *http.Request) {
+		io.WriteString(w, `{"requestId":"r","status":"pending","machineSize":{"vcpus":1,"memMib":2048,"diskGb":20}}`)
+	})
+	for _, action := range []string{"/pause", "/reset"} {
 		mux.HandleFunc("/sandbox/sbx_1"+action, func(w http.ResponseWriter, r *http.Request) {})
 	}
 	mux.HandleFunc("/exec", func(w http.ResponseWriter, r *http.Request) {
@@ -930,7 +933,10 @@ func TestNotReadyReadAndLifecycleCallsDropCachedCredentials(t *testing.T) {
 		{"Refresh", func() error { _, err := box.Refresh(ctx); return err }},
 		{"Pause", func() error { _, err := box.Pause(ctx); return err }},
 		{"Restart", func() error { return box.Restart(ctx) }},
-		{"SetTier", func() error { return box.SetTier(ctx, "m") }},
+		{"Resize", func() error {
+			_, err := box.Resize(ctx, ResizeConfirmation{RequestID: "r", MachineSize: NewMachineSize(1, 2, 20), ExpectedMonthlyCents: 500, ConfirmRestart: true})
+			return err
+		}},
 	} {
 		setReady(true)
 		if _, err := box.Exec(ctx, "true"); err != nil {

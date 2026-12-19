@@ -10,8 +10,87 @@ export type JsonValue =
 /** A JSON object whose shape the SDK does not pin (billing summaries, usage). */
 export type JsonObject = Record<string, JsonValue>
 
-/** Box size. `enterprise` boxes are created by Zipbox staff only. */
-export type SandboxTier = 'xs' | 's' | 'm' | 'l' | 'xl' | 'xxl' | 'enterprise'
+export type MachinePreset = 'xs' | 's' | 'm' | 'l' | 'xl'
+export type SandboxTier = MachinePreset | 'custom' | 'xxl' | 'enterprise'
+/** A preset on resize keeps the existing disk. */
+export type ResizeTarget =
+  | { tier: MachinePreset; machineSize?: never }
+  | { machineSize: MachineSize; tier?: never }
+
+/** Exact dimensions in vCPUs, MiB of RAM and GB of disk. */
+export interface MachineSize {
+  vcpus: number
+  memMib: number
+  diskGb: number
+}
+
+/** In-flight change. The committed shape and price remain in effect until success. */
+export interface PendingResize {
+  requestId: string
+  sourceRevision: number
+  target: MachineSize
+  monthlyCents?: number | null
+  usdPerHour?: string | null
+  priceVersion: number
+  endsAllowance: boolean
+  wasRunning: boolean
+}
+
+/** Server quote. Monthly amounts are integer cents. Hourly USD is a six-place string. */
+export interface MachineQuote {
+  machineSize: MachineSize
+  label: MachinePreset | 'custom'
+  isNoop: boolean
+  endsAllowance: boolean
+  includedVcpus: number
+  extraVcpus: number
+  ramCents: number
+  extraCpuCents: number
+  diskCents: number
+  storedRateAdjustmentCents: number
+  monthlyCents: number
+  usdPerHour: string
+  hoursPerDay: number
+  estimatedMonthlyCents: number
+}
+
+/** Current committed shape, terms and rate. */
+export interface CurrentPrice {
+  machineSize: MachineSize
+  pricingTerms: 'standard' | 'allowance'
+  usdPerHour: string
+  monthlyCents: number
+}
+
+/** Read-only preview tied to one box and price version. Show it before asking for consent. */
+export interface ResizePreview {
+  sandboxId: string
+  pricingRevision: number
+  priceVersion: number
+  current: CurrentPrice
+  target: MachineQuote
+  /** The box is not running: the resize starts it and billing begins at the new rate. */
+  starts: boolean
+  restarts: boolean
+}
+
+/** Echo the resolved target, revision, version and full monthly cents. Reuse the request ID only for the identical operation. Never infer consent. */
+export interface ResizeConfirmation {
+  machineSize: MachineSize
+  expectedRevision: number
+  priceVersion: number
+  expectedMonthlyCents: number
+  requestId: string
+  confirmRestart: boolean
+  acknowledgeAllowance: boolean
+}
+
+/** Resize receipt. A pending change has yet to commit. */
+export interface ResizeResult {
+  requestId: string
+  machineSize: MachineSize
+  status: 'pending' | 'committed' | 'noop'
+}
 
 /**
  * Lifecycle state of a box. `paused`: its Pause took effect and nothing is billed;
@@ -124,8 +203,11 @@ export interface SandboxInfo {
   ipv6?: string | null
   status: SandboxStatus
   tier?: SandboxTier | null
-  pendingTier?: SandboxTier | null
-  machineSize?: { vcpus: number; memMib: number; diskGb: number } | null
+  machineSize?: MachineSize | null
+  pricingRevision?: number | null
+  pricingTerms?: 'standard' | 'allowance' | null
+  usdPerHour?: string | null
+  pendingResize?: PendingResize | null
   isArchived?: boolean | null
   cpuPct?: number | null
   memPct?: number | null
@@ -238,7 +320,9 @@ export interface SandboxDeadline {
 export interface CreateSandboxOptions extends DeleteDeadline {
   /** The box's permanent subdomain. Absent = the account's default box. */
   name?: string
-  tier?: SandboxTier
+  /** A compute preset with the default disk. Mutually exclusive with machineSize. */
+  tier?: MachinePreset
+  machineSize?: MachineSize
   /** One OpenSSH public key line to authorize for `ssh root@<ipv6>`. */
   sshPublicKey?: string
   /** Create the box's mailbox at creation. Default: created on first use. */

@@ -19,7 +19,8 @@ A box is a long-lived machine, not a disposable sandbox. It runs until you pause
 | `restart`          | `POST /sandbox/:id/reset`             | Hard reboot of a running box; files survive, running processes do not                                   |
 | `cancelTransition` | `POST /sandbox/:id/transition/cancel` | Cancel the pause, resume, restart, resize or fork in flight; the box goes back where it was             |
 | `fork`             | `POST /sandbox/:id/fork`              | A new box with this box's files and settings, its own name and a fresh identity ([Fork](https://zipbox.ai/docs/fork.md))    |
-| `setTier`          | `POST /sandbox/:id/tier`              | Move to a bigger or smaller machine; files survive                                                      |
+| `previewResize`    | `POST /sandbox/:id/resize/preview`    | Check the resolved size, running rate and restart behavior                                              |
+| `resize`           | `POST /sandbox/:id/resize`            | Confirm the preview and start the change                                                                |
 | `delete`           | `DELETE /sandbox/:id`                 | The box is deleted, permanently and at once: no copy is kept                                            |
 | `setDeadline`      | `PUT /sandbox/:id/deadline`           | The server deletes the box at that time, with no client connected ([Delete deadline](#delete-deadline)) |
 | `clearDeadline`    | `DELETE /sandbox/:id/deadline`        | The box no longer has a delete deadline                                                                 |
@@ -29,7 +30,7 @@ A box is a long-lived machine, not a disposable sandbox. It runs until you pause
 
 ## Create a box
 
-`create` takes a `name` (the box's permanent subdomain, `<name>.zbox.sh`), an optional `tier`, and an optional `sshPublicKey`. It sends an `Idempotency-Key`, so a retried create never makes two boxes. When the server binds an already-booted machine inside the request, its answer says `ready: true` with the box's `baseUrl`, and `create` returns at once. Otherwise it waits on `GET /sandbox/:id/wait?until=ready`, which the server answers as soon as the box's [`readiness`](https://zipbox.ai/docs/http-api.md#status-phase-and-readiness) is no longer `settling` ([Waiting](https://zipbox.ai/docs/http-api.md#waiting-for-a-box)). That wait is the SDK's, never the box's: the box boots as fast as it can. Where the SDK connects to the box's host address itself (the default: [Connecting without DNS](https://zipbox.ai/docs/http-api.md#connecting-without-dns)), `ready` comes as soon as the host serves the box, without waiting for its DNS record. It has no deadline, and a box that will not come up by itself ends it with an error, not retryable: paused `box_not_running`, a failed start `start_failed`, deleting or gone `conflict`. `getOrCreate`, `waitReady` and `fork` wait the same way. The SDKs ask for the create's answer streamed but never resolve or connect to the address its first line names: that name's DNS record may not exist yet, and an early lookup caches a wrong or negative answer. The box's address is the `baseUrl` in the final answer. A created box answers first on its machine's boot address and its `baseUrl` moves once, to `box--<name>`, a few minutes later; a box call that fails before anything was sent runs this same wait again and retries on the new address, so a client created once keeps working.
+`create` takes a `name` (the box's permanent subdomain, `<name>.zbox.sh`), an optional `tier` preset or `machineSize`, and an optional `sshPublicKey`. It sends an `Idempotency-Key`, so a retried create never makes two boxes. When the server binds an already-booted machine inside the request, its answer says `ready: true` with the box's `baseUrl`, and `create` returns at once. Otherwise it waits on `GET /sandbox/:id/wait?until=ready`, which the server answers as soon as the box's [`readiness`](https://zipbox.ai/docs/http-api.md#status-phase-and-readiness) is no longer `settling` ([Waiting](https://zipbox.ai/docs/http-api.md#waiting-for-a-box)). That wait is the SDK's, never the box's: the box boots as fast as it can. Where the SDK connects to the box's host address itself (the default: [Connecting without DNS](https://zipbox.ai/docs/http-api.md#connecting-without-dns)), `ready` comes as soon as the host serves the box, without waiting for its DNS record. It has no deadline, and a box that will not come up by itself ends it with an error, not retryable: paused `box_not_running`, a failed start `start_failed`, deleting or gone `conflict`. `getOrCreate`, `waitReady` and `fork` wait the same way. The SDKs ask for the create's answer streamed but never resolve or connect to the address its first line names: that name's DNS record may not exist yet, and an early lookup caches a wrong or negative answer. The box's address is the `baseUrl` in the final answer. A created box answers first on its machine's boot address and its `baseUrl` moves once, to `box--<name>`, a few minutes later; a box call that fails before anything was sent runs this same wait again and retries on the new address, so a client created once keeps working.
 
 #### TypeScript
 
@@ -70,7 +71,7 @@ let sbx = zb.sandboxes().create(options).await?;
 #### CLI
 
 ```sh
-zipbox sandbox create --name ci-runner --tier m
+zipbox sandbox create --name ci-runner --size m
 # --mailbox  — create the mailbox now
 ```
 
@@ -85,19 +86,19 @@ curl -X POST https://api.tribes.xyz/sandbox/identity/claim \
 # add "mailbox":true to create the mailbox now
 ```
 
-Tiers are `xs`, `s`, `m`, `l`, `xl` and `xxl`; prices are on the [pricing page](/pricing). With no credit balance, `create`, `resume` and `setTier` answer `402 insufficient_credits`.
+The public presets are `xs` (1 vCPU, 2 GiB RAM), `s` (2, 4), `m` (4, 8) and `l` (6, 16). Each starts with 20 GB of disk. For a custom size, send `machineSize` alone, for example `{"vcpus":3,"memMib":4096,"diskGb":80}`. Choose 1–6 vCPUs, 2–16 GiB of RAM in steps of 2 and 20–300 GB of disk in steps of 20. One disk GB represents one GiB. See [pricing](/pricing). Without credit, create, resume and resize return `402 insufficient_credits`.
 
 A box is created without a mailbox. Its address `<name>@zbox.sh` is reserved with the name; the mailbox is created the first time the box or its owner uses mail (`tribes-email` inside the box, opening the box in the dashboard, or a `/sandbox/:id/email` request). Pass `mailbox: true` to create it at claim time instead, for a box that must receive mail before anything on it has asked. That runs in the background: the create answers without waiting for it.
 
 `imageUrl` (`image_url` in Python and Rust, `ImageURL` in Go, `--image-url` in the CLI) sets the box's card image on the dashboard: a dashboard icon path (`/profile-icon/profile-icon-001.svg` to `-100.svg`) or the URL of an image you uploaded on the dashboard (`https://imagedelivery.net/…`). Any other URL answers `400`. Without it the box has no image and the dashboard shows its harness logo.
 
-A box is also created without wallets, and nothing about a create waits on them. Its EVM and Solana wallet pair is created once, the first time it is used: `tribes-wallet` inside the box, or the owner opening the box's Wallet app in the dashboard. From then on the box can receive funds. Spending needs the box's signer, which the owner's browser attaches while the dashboard is open and the box is running; until then `tribes-wallet` refuses to sign and says so. A box driven only through the API can therefore hold and receive funds but cannot spend them until its owner opens the dashboard once.
+A box is also created without wallets, and nothing about a create waits on them. Its EVM and Solana wallet pair is created once, the first time it is used: `tribes-wallet` inside the box, or the dashboard attaching the box's signer. The ZipOS Wallet app is currently disabled; agent/CLI wallets remain available. From then on the box can receive funds. Spending needs the box's signer, which the owner's browser attaches while the dashboard is open and the box is running; until then `tribes-wallet` refuses to sign and says so. A box driven only through the API can therefore hold and receive funds but cannot spend them until its owner opens the dashboard once.
 
 ## Reuse a box by name
 
 `getOrCreate(name, options)` is the "keep my environment" pattern: there are no templates or snapshots, because a box _is_ its environment. Install your toolchain once and every later run picks up where the last one left off.
 
-It takes every `create` option except the name (`tier`, `sshPublicKey`, `mailbox`, `private`, `imageUrl` and the [delete deadline](#delete-deadline)) in every SDK, and uses them only when it creates the box. A box that already has the name is returned as it is, even when it differs from the options (another tier, not private, no deadline): that is not an error, and nothing is resized. Check its tier and call `setTier`, or its `deleteAt` and call `setDeadline`, if it matters.
+It takes every `create` option except the name (`tier` or `machineSize`, `sshPublicKey`, `mailbox`, `private`, `imageUrl` and the [delete deadline](#delete-deadline)). Options apply only on creation. If the box already exists, check `machineSize` and [preview a resize](#resize) to change it. Use `setDeadline` to change `deleteAt`.
 
 Reusing a name also reuses its mailbox and wallets. A recurring job should claim one name and keep it, not create a box per run: every fresh name reserves an address, and every mailbox and wallet you then use is kept for you. An account holds 250 names; see [Machine limit](https://zipbox.ai/docs/machine-limit.md).
 
@@ -140,7 +141,7 @@ let sbx = zb.sandboxes().get_or_create_with("ci-runner", opts).await?;
 # look the box up by name
 zipbox sandbox get ci-runner
 # no box yet: create it
-zipbox sandbox create --name ci-runner --tier l
+zipbox sandbox create --name ci-runner --size l
 ```
 
 #### curl
@@ -227,7 +228,7 @@ zb.sandboxes().pause(sbx.id()).await?;
 
 ```sh
 # first run only: create the box (waits until it is ready)
-zipbox sandbox create --name worker-1 --tier m
+zipbox sandbox create --name worker-1 --size m
 # later runs: resume the paused box (waits for a pause still landing,
 # then until the box is ready)
 zipbox sandbox resume worker-1
@@ -446,45 +447,74 @@ curl -X POST https://api.tribes.xyz/sandbox/$ID/fork \
 
 ## Resize
 
+CPU and RAM can move in either direction. Disk only grows. Choose a preset to keep your disk, or send all three dimensions to specify the total disk. You can keep a disk above 300 GB and change compute. The first resize of a legacy 30 GB disk grows it to 40 GB. Always show the resolved size.
+
+1. Preview as the owner. Show both sizes, hourly rates and monthly equivalents at 730 running hours, included CPU, extra CPU and disk charges. A no-op keeps the current rate and terms.
+2. Stop on a no-op. If `restarts` is true, ask before restarting from disk. Save work first. Running programs stop and files survive. If `starts` is true, ask “Resize and start this box at this rate? It is not running now and bills once it starts.” If `target.endsAllowance` is true, label the current benefit **Grandfathered disk** and ask separately to give it up permanently. Even a CPU-only change can add a charge for retained disk above 20 GB. Offer to keep the current size.
+3. Echo the approved [confirmation fields](https://zipbox.ai/docs/http-api.md#preview-and-confirm-a-resize). Keep one UUID per operation. On `pricing_revision_stale`, show the new preview and ask again. Never approve a changed price automatically.
+
+The snippets use your application's `approve` function to show the preview and collect both decisions. It returns a confirmation only after approval. See [runnable examples](https://zipbox.ai/docs/examples.md#resize-a-box) for the prompts and field mapping.
+
 #### TypeScript
 
 ```ts
-await zb.sandboxes.setTier(box.id, 'l')
+const preview = await box.previewResize({ tier: 'm' })
+const confirmation = await approve(preview)
+if (confirmation) await box.resize(confirmation)
 ```
 
 #### Python
 
 ```python
-zb.sandboxes.set_tier(box.id, "l")
+preview = box.preview_resize(tier="m")
+confirmation = approve(preview)
+if confirmation:
+    box.resize(confirmation)
 ```
 
 #### Go
 
 ```go
-err = c.Sandboxes.SetTier(ctx, box.ID, "l")
+preview, err := box.PreviewResize(ctx, zipbox.ResizeTarget{Tier: "m"})
+if err != nil { return err }
+if confirmation, ok := approve(preview); ok {
+    _, err = box.Resize(ctx, confirmation)
+}
+return err
 ```
 
 #### Rust
 
 ```rust
-zb.sandboxes().set_tier(sbx.id(), "l").await?;
+let preview = sbx.preview_resize(zipbox::ResizeTarget::Tier("m".into())).await?;
+if let Some(confirmation) = approve(&preview) {
+    sbx.resize(&confirmation).await?;
+}
 ```
 
 #### CLI
 
 ```sh
-zipbox sandbox tier ci-runner l
+zipbox sandbox resize ci-runner --size m --preview
+zipbox sandbox resize ci-runner --size m
 ```
 
 #### curl
 
 ```sh
-curl -X POST https://api.tribes.xyz/sandbox/$ID/tier \
+curl -X POST https://api.tribes.xyz/sandbox/$ID/resize/preview \
   -H "Authorization: Bearer $ZIPBOX_API_KEY" \
-  -H 'Content-Type: application/json' -d '{"tier":"l"}'
+  -H 'Content-Type: application/json' -d '{"tier":"m"}'
+
+# Only after approval, with the fields from this preview
+curl -X POST https://api.tribes.xyz/sandbox/$ID/resize \
+  -H "Authorization: Bearer $ZIPBOX_API_KEY" \
+  -H 'Content-Type: application/json' -d @confirmation.json
 ```
 
-A running box is moved into the new size; its files come with it.
+A `pending` result means the change is in progress. The new rate and terms apply only once the requested size is serving. Resize downtime and paused time are free. A failed resize keeps the old rate and allowance.
+
+While a resize is pending, pause, stop, restart and resume return `409 conflict` with `retryable: true`. Wait for the resize to finish, then retry the same request. Delete interrupts the resize without charging for an unapplied size.
 
 ## Delete
 
@@ -643,4 +673,4 @@ A deleted box keeps its name, by deadline as by hand, and an account holds 250 n
 
 ## Credits and cost
 
-A running box bills by the hour at its tier's rate; a paused box bills nothing, and nothing bills after a box's delete deadline. Pricing is identical to the dashboard - code is just another way to press the same buttons. Read your balance with `zb.account.balance()` (`GET /billing/summary`).
+A running box bills at its stored hourly rate. Paused time and time after the delete deadline are free. Pricing is identical to the dashboard - code is just another way to press the same buttons. Read your balance with `zb.account.balance()` (`GET /billing/summary`).

@@ -13,7 +13,7 @@ from urllib.parse import urlparse
 import pytest
 
 from mock_server import MockServer, dead_origin, substitute
-from zipbox import AsyncZipbox, Zipbox, ZipboxError
+from zipbox import AsyncZipbox, MachineSize, ResizeConfirmation, Zipbox, ZipboxError
 from zipbox._async_client import AsyncCommand, AsyncSandbox
 from zipbox._client import Command, Sandbox
 
@@ -100,6 +100,7 @@ def _create_options(a: dict[str, Any]) -> dict[str, Any]:
     """The create options a fixture passes, as keyword arguments."""
     return {
         "tier": a.get("tier"),
+        "machine_size": MachineSize.from_json(a["machineSize"]) if "machineSize" in a else None,
         "ssh_public_key": a.get("sshPublicKey"),
         "mailbox": a.get("mailbox"),
         "private": a.get("private"),
@@ -151,8 +152,27 @@ def run_sync_op(zb: Zipbox, op: str, a: dict[str, Any]) -> Any:
             return zb.sandboxes.fork(a["id"], **_fork_options(a))
         case "sandboxes.getFork":
             return zb.sandboxes.get_fork(a["id"])
-        case "sandboxes.setTier":
-            return zb.sandboxes.set_tier(a["id"], a["tier"])
+        case "sandboxes.previewResize":
+            return zb.sandboxes.preview_resize(
+                a["id"],
+                tier=a.get("tier"),
+                machine_size=MachineSize.from_json(a["machineSize"])
+                if "machineSize" in a
+                else None,
+            )
+        case "sandboxes.resize":
+            return zb.sandboxes.resize(
+                a["id"],
+                ResizeConfirmation(
+                    machine_size=MachineSize.from_json(a["machineSize"]),
+                    expected_revision=a["expectedRevision"],
+                    price_version=a["priceVersion"],
+                    expected_monthly_cents=a["expectedMonthlyCents"],
+                    request_id=a["requestId"],
+                    confirm_restart=a["confirmRestart"],
+                    acknowledge_allowance=a["acknowledgeAllowance"],
+                ),
+            )
         case "sandboxes.delete":
             return zb.sandboxes.delete(a["id"], wait=a.get("wait", True))
     assert box is not None or op.startswith("account.")
@@ -235,8 +255,27 @@ async def run_async_op(zb: AsyncZipbox, op: str, a: dict[str, Any]) -> Any:
             return await zb.sandboxes.fork(a["id"], **_fork_options(a))
         case "sandboxes.getFork":
             return await zb.sandboxes.get_fork(a["id"])
-        case "sandboxes.setTier":
-            return await zb.sandboxes.set_tier(a["id"], a["tier"])
+        case "sandboxes.previewResize":
+            return await zb.sandboxes.preview_resize(
+                a["id"],
+                tier=a.get("tier"),
+                machine_size=MachineSize.from_json(a["machineSize"])
+                if "machineSize" in a
+                else None,
+            )
+        case "sandboxes.resize":
+            return await zb.sandboxes.resize(
+                a["id"],
+                ResizeConfirmation(
+                    machine_size=MachineSize.from_json(a["machineSize"]),
+                    expected_revision=a["expectedRevision"],
+                    price_version=a["priceVersion"],
+                    expected_monthly_cents=a["expectedMonthlyCents"],
+                    request_id=a["requestId"],
+                    confirm_restart=a["confirmRestart"],
+                    acknowledge_allowance=a["acknowledgeAllowance"],
+                ),
+            )
         case "sandboxes.delete":
             return await zb.sandboxes.delete(a["id"], wait=a.get("wait", True))
         case "sandbox.exec":
@@ -337,6 +376,7 @@ def _verify(
         else:
             actual = {
                 "code": error.code,
+                "preview": to_json(error.preview),
                 "status": error.status,
                 "requestId": error.request_id,
                 "docsUrl": error.docs_url,
