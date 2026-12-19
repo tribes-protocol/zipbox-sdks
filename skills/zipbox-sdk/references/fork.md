@@ -10,7 +10,7 @@ A fork makes a new box from a consistent capture of another box's disk. The new 
 
 A fork copies the **disk**, not the running machine: RAM, running processes, open connections, terminal sessions and unsaved editor buffers are not copied. The new box boots fresh, and whatever starts on boot starts there too.
 
-A fork creates a new box at standard prices. The source keeps its rate and any grandfathered disk allowance. A public fork from a disk over 300 GB is refused before the source changes.
+A fork creates a new box at standard prices. This includes [custom sizes](https://zipbox.ai/docs/lifecycle.md#create-a-box) up to 8 vCPUs and 32 GiB of RAM. The source keeps its rate and any grandfathered disk allowance. A public fork from a disk over 300 GB is refused before the source changes.
 
 ## Fork a box
 
@@ -162,7 +162,7 @@ A fork moves through `phase` in this order. The source is down only during `capt
 | `starting`           | The new box boots on the normal start path                                                  | Running                                            |
 | `complete`           | The new box has its own disk and serves (`status: running`)                                 | Running                                            |
 
-Off the critical path: the new box's HTTPS certificate, its Tailscale enrollment and its wallet signer binding settle after `complete` and never hold it up. A fork that waits says why in `waitingOn` (`capacity`, `busy`, `host_offline`, `software_install`, `legacy_chisel`), with `attempt` and `nextAttemptAt`; a temporary outage makes it wait and retry, never fail. It ends in `complete`, `cancelled`, or `failed` with an `error`.
+Off the critical path: the new box's HTTPS certificate, its Tailscale enrollment and its wallet signer binding settle after `complete` and never hold it up. A fork that waits says why in `waitingOn` (`capacity`, `busy`, `host_offline`, `software_install`, `legacy_chisel`), with `attempt` and `nextAttemptAt`; a temporary outage makes it wait and retry, never fail. A source just resumed from cold storage keeps running until its disk has finished downloading; the fork reads `waitingOn: busy` until then. It ends in `complete`, `cancelled`, or `failed` with an `error`.
 
 ## Why the disk is not cloned
 
@@ -394,20 +394,20 @@ Any other field is refused with `400 invalid_request`: the body takes no SSH key
 
 Refused before anything is reserved or the source is touched:
 
-| Status | Code                                                          | When                                                                                                                                                 |
-| ------ | ------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 400    | [`invalid_request`](https://zipbox.ai/docs/errors.md#invalid_request)             | A bad body, or no `Idempotency-Key`                                                                                                                  |
-| 402    | [`insufficient_credits`](https://zipbox.ai/docs/errors.md#insufficient_credits)   | No credit balance                                                                                                                                    |
-| 403    | [`forbidden`](https://zipbox.ai/docs/errors.md#forbidden)                         | A reserved name, or the account cannot create boxes yet                                                                                              |
-| 403    | [`machine_limit_reached`](https://zipbox.ai/docs/errors.md#machine_limit_reached) | The account already holds 250 machine names                                                                                                          |
-| 403    | [`requires_interactive`](https://zipbox.ai/docs/errors.md#requires_interactive)   | The source holds machine-scoped credentials and an API key asked: fork it from the dashboard                                                         |
-| 404    | [`not_found`](https://zipbox.ai/docs/errors.md#not_found)                         | No such source, or not yours                                                                                                                         |
-| 409    | [`name_taken`](https://zipbox.ai/docs/errors.md#name_taken)                       | A box is using the new name, or another account holds it                                                                                             |
-| 409    | [`source_unsupported`](https://zipbox.ai/docs/errors.md#source_unsupported)       | The source is a kind of box a fork does not support                                                                                                  |
-| 409    | [`source_busy`](https://zipbox.ai/docs/errors.md#source_busy)                     | The source is in another change (a pause, a resize, another fork)                                                                                    |
-| 409    | [`pause_required`](https://zipbox.ai/docs/errors.md#pause_required)               | The source is running and `sourcePolicy` is `require_paused`                                                                                         |
-| 409    | [`idempotency_mismatch`](https://zipbox.ai/docs/errors.md#idempotency_mismatch)   | The `Idempotency-Key` was used for a different fork                                                                                                  |
-| 503    | [`unavailable`](https://zipbox.ai/docs/errors.md#unavailable)                     | Maintenance, no room on the source's host, the host out of reach, or another request accepting this fork: resend with the **same** `Idempotency-Key` |
+| Status | Code                                                          | When                                                                                                              |
+| ------ | ------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| 400    | [`invalid_request`](https://zipbox.ai/docs/errors.md#invalid_request)             | A bad body, or no `Idempotency-Key`                                                                               |
+| 402    | [`insufficient_credits`](https://zipbox.ai/docs/errors.md#insufficient_credits)   | No credit balance                                                                                                 |
+| 403    | [`forbidden`](https://zipbox.ai/docs/errors.md#forbidden)                         | A reserved name, or the account cannot create boxes yet                                                           |
+| 403    | [`machine_limit_reached`](https://zipbox.ai/docs/errors.md#machine_limit_reached) | The account already holds 250 machine names                                                                       |
+| 403    | [`requires_interactive`](https://zipbox.ai/docs/errors.md#requires_interactive)   | The source holds machine-scoped credentials and an API key asked: fork it from the dashboard                      |
+| 404    | [`not_found`](https://zipbox.ai/docs/errors.md#not_found)                         | No such source, or not yours                                                                                      |
+| 409    | [`name_taken`](https://zipbox.ai/docs/errors.md#name_taken)                       | A box is using the new name, or another account holds it                                                          |
+| 409    | [`source_unsupported`](https://zipbox.ai/docs/errors.md#source_unsupported)       | The source is a kind of box a fork does not support                                                               |
+| 409    | [`source_busy`](https://zipbox.ai/docs/errors.md#source_busy)                     | The source is in another change (a pause, a resize, another fork)                                                 |
+| 409    | [`pause_required`](https://zipbox.ai/docs/errors.md#pause_required)               | The source is running and `sourcePolicy` is `require_paused`                                                      |
+| 409    | [`idempotency_mismatch`](https://zipbox.ai/docs/errors.md#idempotency_mismatch)   | The `Idempotency-Key` was used for a different fork                                                               |
+| 503    | [`unavailable`](https://zipbox.ai/docs/errors.md#unavailable)                     | Maintenance, no host with room for the copy, or the host out of reach: resend with the **same** `Idempotency-Key` |
 
 None of these is retried by the SDKs except `unavailable` and `rate_limited`, which they resend with the same key.
 

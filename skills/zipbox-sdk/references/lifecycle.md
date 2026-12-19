@@ -4,7 +4,7 @@
 
 # Boxes
 
-Create, getOrCreate, pause, resume, restart, fork, resize and delete boxes - and what each costs.
+Create and resize boxes up to 8 vCPUs and 32 GiB of RAM in 2 GiB steps. Learn what each size costs and how to pause, resume, restart, fork or delete a box.
 
 A box is a long-lived machine, not a disposable sandbox. It runs until you pause it. Nothing pauses or stops a box on a clock, and nothing deletes one unless you give it a [delete deadline](#delete-deadline).
 
@@ -86,7 +86,11 @@ curl -X POST https://api.tribes.xyz/sandbox/identity/claim \
 # add "mailbox":true to create the mailbox now
 ```
 
-The public presets are `xs` (1 vCPU, 2 GiB RAM), `s` (2, 4), `m` (4, 8) and `l` (6, 16). Each starts with 20 GB of disk. For a custom size, send `machineSize` alone, for example `{"vcpus":3,"memMib":4096,"diskGb":80}`. Choose 1–6 vCPUs, 2–16 GiB of RAM in steps of 2 and 20–300 GB of disk in steps of 20. One disk GB represents one GiB. See [pricing](/pricing). Without credit, create, resume and resize return `402 insufficient_credits`.
+The public presets are `xs` (1 vCPU, 2 GiB RAM), `s` (2, 4), `m` (4, 8) and `l` (6, 16). Each starts with 20 GB of disk. For a custom size, send `machineSize` alone, for example `{"vcpus":8,"memMib":32768,"diskGb":20}`. Choose 1–8 vCPUs, 2–32 GiB of RAM in steps of 2 and 20–300 GB of disk in steps of 20. One disk GB represents one GiB.
+
+At 8 vCPUs and 32 GiB of RAM, 730 running hours cost $80 with a 20 GB disk or $85 with a 120 GB disk. This is a custom size. See [pricing](/pricing). Without credit, create, resume and resize return `402 insufficient_credits`.
+
+If no host has room for your custom size, the API returns [503 unavailable](https://zipbox.ai/docs/errors.md#unavailable) with `Retry-After`. Try another size or wait before retrying. On the dashboard, a paused box shows “Waiting for room” during resume. It retries automatically until there is room or you choose Cancel.
 
 A box is created without a mailbox. Its address `<name>@zbox.sh` is reserved with the name; the mailbox is created the first time the box or its owner uses mail (`tribes-email` inside the box, opening the box in the dashboard, or a `/sandbox/:id/email` request). Pass `mailbox: true` to create it at claim time instead, for a box that must receive mail before anything on it has asked. That runs in the background: the create answers without waiting for it.
 
@@ -268,7 +272,7 @@ curl -s -X POST https://api.tribes.xyz/sandbox/$ID/pause -H "$AUTH"
 
 `resume` also answers `409 conflict` for a box that is running, for example one whose last run ended before its `pause`; go straight to the job.
 
-How fast `resume` is depends on where the box is. A paused box stays on its host for as long as the host has room, and comes back in well under a second, its processes where they were. If the host needed the room, the box was moved to cold storage and `resume` boots it from there: under a minute for a Tiny box, minutes for larger disks. While `resume` is on its way, the SDKs open the connection to the box's address, so the first call after it does not wait for a TCP and TLS handshake. A `create` is a fresh machine in seconds either way, so a pool pays off when your setup takes longer than that.
+How fast `resume` is depends on where the box is. A paused box stays on its host for as long as the host has room, and comes back in well under a second, its processes where they were. If the host needed the room, the box was moved to cold storage and `resume` boots it from there: under a minute for a Tiny box, minutes for larger disks. If no host has room, `resume` answers `503 unavailable` with `Retry-After`; send it again after that many seconds. If the room comes from another paused box whose backup is still uploading, the resume is accepted, waits for that backup and starts by itself; you can cancel it. While `resume` is on its way, the SDKs open the connection to the box's address, so the first call after it does not wait for a TCP and TLS handshake. A `create` is a fresh machine in seconds either way, so a pool pays off when your setup takes longer than that.
 
 ## Pause, resume, restart
 
@@ -345,7 +349,7 @@ A pause, resume, restart, resize or fork that has not finished can be cancelled,
 | `cancelling` | A machine is executing it; its abort is on the way and the box comes back on its own     |
 | `none`       | The box had no change in flight                                                          |
 
-A change past its point of no return (an upload that has finished, a box already booting from its restored disk, a restart already rebooting) is refused with `409 conflict` and the reason in the error message; the change then completes normally. Cancel is not retried by the SDKs.
+A change past its point of no return (an upload that has finished, a restart already rebooting) is refused with `409 conflict` and the reason in the error message; the change then completes normally. Cancel is not retried by the SDKs.
 
 #### TypeScript
 

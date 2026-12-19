@@ -35,8 +35,8 @@ A runnable version is in [`../examples/go/quickstart`](../examples/go/quickstart
 
 ## Choose a size and preview a resize
 
-Use a preset or exact dimensions on creation. The helper takes vCPUs, GiB of RAM
-and total disk GB. For a preset with a specific disk, use `zipbox.PresetSize("m", 80)` (returns a size and an error).
+Use a preset or exact dimensions on creation. Choose 1–8 vCPUs, 2–32 GiB of RAM in 2 GiB steps and 20–300 GB of disk in 20 GB steps.
+The helper takes RAM in GiB and converts it to MiB. For a preset with a specific disk, use `zipbox.PresetSize("m", 80)` (returns a size and an error).
 A preset alone starts with 20 GB and keeps the current disk on resize.
 
 ```go

@@ -202,7 +202,7 @@ Inside the box, `tailscale status` talks to the same managed daemon.
 
 ## Disconnect
 
-`disconnect()` logs the box out of the tailnet, removes the device from your admin, and wipes its Tailscale state. Disconnecting a private box makes it public first, in the same call, so it never ends up private with no way in.
+`disconnect()` logs the box out of the tailnet, removes the device from your admin, and wipes its Tailscale state. A private box whose only network is this tailnet is made public first, in the same call, so it never ends up private with no way in. If another network still reaches it, it stays private.
 
 #### TypeScript
 
@@ -284,7 +284,7 @@ curl -X PUT https://api.tribes.xyz/sandbox/$ID/private \
   -H 'Content-Type: application/json' -d '{"enabled":true}'
 ```
 
-Turning private on needs the box `connected` with a tailnet IPv4; otherwise the answer is `409 tailnet_not_connected`. A box whose ZipOS predates private boxes serving their own names is refused with `409 tailscale_requires_update` until you accept its ZipOS update; the dashboard shows **Update ZipOS to go private** in place of the switch. The switch runs in an order that never locks you out:
+Turning private on needs the box on at least one network: `connected` to your tailnet with an IPv4, or on your Zipbox network or a network you added in the dashboard. Otherwise the answer is `409 tailnet_not_connected`. A box whose ZipOS predates private boxes serving their own names is refused with `409 tailscale_requires_update` until you accept its ZipOS update; the dashboard shows **Update ZipOS to go private** in place of the switch. The switch runs in an order that never locks you out:
 
 1. The box starts serving its terminal, IDE, desktop and tunnel on its own port 443, at its own names `box.demo.zbox.sh`, `ide.demo.zbox.sh`, `vnc.demo.zbox.sh` and `tunnel.demo.zbox.sh`, with the `*.demo.zbox.sh` certificate it already holds. No new certificate is ordered; a box that has none yet gets one first.
 2. Once it reports those names ready, its public DNS records point at its tailnet addresses (`A` → the tailnet IPv4, `AAAA` → the tailnet IPv6, TTL 60).

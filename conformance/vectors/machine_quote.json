@@ -386,6 +386,35 @@
       }
     },
     {
+      "name": "Custom 8 vCPU and 32 GB",
+      "input": {
+        "vcpus": 8,
+        "memMib": 32768,
+        "diskGb": 20
+      },
+      "context": {},
+      "expected": {
+        "machineSize": {
+          "vcpus": 8,
+          "memMib": 32768,
+          "diskGb": 20
+        },
+        "label": "custom",
+        "isNoop": false,
+        "endsAllowance": false,
+        "includedVcpus": 16,
+        "extraVcpus": 0,
+        "ramCents": 8000,
+        "extraCpuCents": 0,
+        "diskCents": 0,
+        "monthlyCents": 8000,
+        "usdPerHour": "0.109589",
+        "hoursPerDay": 24,
+        "estimatedMonthlyCents": 8000,
+        "storedRateAdjustmentCents": 0
+      }
+    },
+    {
       "name": "Staff XL",
       "input": {
         "preset": "xl"

@@ -224,7 +224,7 @@ GitHub in zipbox.ai Settings: `box.exec("git clone https://github.com/org/repo")
 
 ## Rules that save you a retry
 
-- **Choose one size.** Use `--size m` or `--vcpus 3 --mem 4 --disk 80`. A preset starts with 20 GB and keeps the disk on resize. CPU and RAM can go up or down. Disk only grows.
+- **Choose one size.** Use `--size m` or `--vcpus 8 --mem 32 --disk 20`. Choose 1–8 vCPUs, 2–32 GiB of RAM in 2 GiB steps and 20–300 GB of disk in 20 GB steps. In API requests, 32 GiB is `memMib: 32768`. If the CLI is 0.7.0, upgrade it or use the SDK. A preset starts with 20 GB and keeps the disk on resize. CPU and RAM can go up or down. Disk only grows.
 - **Preview first.** Use `zipbox sandbox resize worker --size m --preview`, `box.preview_resize(tier="m")` or MCP `preview_resize`. Show both sizes, exact hourly and monthly rates, CPU and disk charges from the server. Never compute a price. Stop on a no-op.
 - **Ask before resizing.** Ask the owner to approve the price and restart (files stay, running programs stop). If `starts` is true, ask “Resize and start this box at this rate? It is not running now and bills once it starts.” If `target.endsAllowance`, separately confirm permanent loss of grandfathered free disk even for compute changes. Offer to cancel. Send `resize` or MCP `resize_sandbox` with the [exact fields](references/http-api.md#preview-and-confirm-a-resize). Reuse a UUID only for an identical retry. On a stale reply show the new preview and ask again.
 - **Exit codes are results.** Check `exit_code`; a failing command does not raise.
@@ -256,7 +256,7 @@ outbound network policy, per-key scopes, memory pause/resume, file watch, privat
 
 ## Errors
 
-Every error carries a `code`; branch on it, not on the message:
+Every error has a `code` (branch on it, not the message) and a `docs_url` / `docsUrl` into `references/errors.md`:
 
 | Code                          | Do                                                     |
 | ----------------------------- | ------------------------------------------------------ |
@@ -271,8 +271,8 @@ Every error carries a `code`; branch on it, not on the message:
 | `machine_limit_reached`       | Reuse one of the account's existing names              |
 
 `delete` returns once the box is gone and its name is free (`wait: false` returns sooner). A
-`conflict` with `retryable` true is a name a box being deleted still holds; `create` retries it.
-Each error's `docs_url` / `docsUrl` points at the matching section of `references/errors.md`.
+`conflict` with `retryable` true clears by itself: a box being deleted still holds the name
+(`create` retries it), or the box is busy, for example resizing (wait, then resend).
 
 ## I need to… → read this
 

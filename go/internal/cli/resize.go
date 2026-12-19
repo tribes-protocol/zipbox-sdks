@@ -20,8 +20,8 @@ type sizeFlags struct {
 
 func (f *sizeFlags) bind(cmd *cobra.Command) {
 	cmd.Flags().StringVar(&f.preset, "size", "", "compute preset: xs, s, m, l or staff xl")
-	cmd.Flags().IntVar(&f.vcpus, "vcpus", 0, "vCPUs (1 to 6)")
-	cmd.Flags().IntVar(&f.memGiB, "mem", 0, "RAM in GiB (2 to 16 in steps of 2)")
+	cmd.Flags().IntVar(&f.vcpus, "vcpus", 0, "vCPUs (1 to 8)")
+	cmd.Flags().IntVar(&f.memGiB, "mem", 0, "RAM in GiB (2 to 32 in steps of 2)")
 	cmd.Flags().IntVar(&f.disk, "disk", 0, "total disk in GB (20 to 300 in steps of 20, or keep a larger disk)")
 	cmd.MarkFlagsRequiredTogether("vcpus", "mem", "disk")
 	cmd.MarkFlagsMutuallyExclusive("size", "vcpus")
@@ -40,8 +40,8 @@ func (f sizeFlags) resolve(cmd *cobra.Command, resize bool) (zipbox.ResizeTarget
 		}
 		return zipbox.ResizeTarget{}, nil
 	}
-	if f.vcpus < 1 || f.vcpus > 6 || f.memGiB < 2 || f.memGiB > 16 || f.memGiB%2 != 0 || f.disk < 20 || f.disk%20 != 0 || (!resize && f.disk > 300) {
-		return zipbox.ResizeTarget{}, errors.New("use 1–6 vCPUs, 2–16 GiB RAM in steps of 2 and 20 GB disk steps up to 300 GB (larger disks can only be kept)")
+	if f.vcpus < 1 || f.vcpus > 8 || f.memGiB < 2 || f.memGiB > 32 || f.memGiB%2 != 0 || f.disk < 20 || f.disk%20 != 0 || (!resize && f.disk > 300) {
+		return zipbox.ResizeTarget{}, errors.New("use 1–8 vCPUs, 2–32 GiB RAM in steps of 2 and 20 GB disk steps up to 300 GB (larger disks can only be kept)")
 	}
 	size := zipbox.NewMachineSize(f.vcpus, f.memGiB, f.disk)
 	return zipbox.ResizeTarget{MachineSize: &size}, nil

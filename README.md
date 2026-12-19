@@ -34,6 +34,7 @@ later, and the client follows it.
 ## Size and resize
 
 Create with a compute preset (`xs`, `s`, `m`, `l`) or explicit vCPUs, memory and disk.
+Choose 1–8 vCPUs, 2–32 GiB of RAM in 2 GiB steps and 20–300 GB of disk in 20 GB steps.
 A preset starts with 20 GB and keeps the disk on resize. CPU and RAM can go up or down.
 Disk only grows. The [resize examples](https://zipbox.ai/docs/examples#resize-a-box)
 show how to display the server preview, get consent to restart a running box, or to
@@ -171,6 +172,13 @@ mirror `tribes-protocol/zipbox-sdks` (Apache-2.0), which the package registries 
 module resolution point at.
 
 ## Release notes
+
+### 0.7.1 (2026-12-18)
+
+The CLI now accepts 1–8 vCPUs and 2–32 GiB of RAM in 2 GiB steps for
+create and resize. Use `--vcpus 8 --mem 32 --disk 20` for the largest
+compute size. The four public presets are unchanged. All four SDKs already
+accept these dimensions. Their size guides and shared price tests now cover them.
 
 ### 0.7.0 (2026-12-18)
 

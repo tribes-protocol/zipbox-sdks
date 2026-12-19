@@ -69,10 +69,12 @@ An account holds 250 machine names and a deleted box keeps its name, so reuse na
 
 **Updating a script?** Replace the old `zipbox sandbox create [--name <name>] [--tier s]` syntax with `zipbox sandbox create [--name <name>] [--size s]`. The CLI rejects `--tier`. To change an existing box, use `zipbox sandbox resize` and review the price first.
 
-For create and resize, pass `--size xs`, `s`, `m` or `l`, or give all three dimensions together. Use 1–6 vCPUs, 2–16 GiB RAM in steps of 2 and total disk GB in steps of 20. A preset starts with 20 GB and keeps the disk on resize. Disk cannot shrink or grow beyond 300 GB.
+CLI 0.7.0 refuses sizes above 6 vCPUs or 16 GiB, so upgrade to 0.7.1.
+
+For create and resize, pass `--size xs`, `s`, `m` or `l`, or give all three dimensions together. Use 1–8 vCPUs, 2–32 GiB RAM in steps of 2 and 20–300 GB of disk in steps of 20. A preset starts with 20 GB and keeps the disk on resize. Disk cannot shrink or grow beyond 300 GB.
 
 ```sh
-zipbox sandbox create --name ci-runner --vcpus 3 --mem 4 --disk 80
+zipbox sandbox create --name ci-runner --vcpus 8 --mem 32 --disk 20
 zipbox sandbox resize ci-runner --size m
 ```
 

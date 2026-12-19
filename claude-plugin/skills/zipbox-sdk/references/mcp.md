@@ -104,7 +104,7 @@ Every tool has a title, a one-line description, read-only or destructive hints, 
 
 ## Preview before resizing
 
-`create_sandbox` accepts a compute preset with 20 GB of disk or a complete `machineSize`, for example `{"vcpus":3,"memMib":4096,"diskGb":80}`. On resize, a preset keeps the current disk. See [size limits](https://zipbox.ai/docs/lifecycle.md#create-a-box).
+`create_sandbox` accepts a compute preset with 20 GB of disk or a complete `machineSize`, for example `{"vcpus":8,"memMib":32768,"diskGb":20}`. On resize, a preset keeps the current disk. See [size limits](https://zipbox.ai/docs/lifecycle.md#create-a-box).
 
 1. Call `preview_resize` with the box ID and exactly one target. Show both sizes and the server's exact hourly and monthly prices, included CPU, extra CPU and disk charges. Never calculate a price. Stop on a no-op.
 2. If `restarts` is true, ask the owner to approve the price and restart. Files survive and running programs stop. If `starts` is true, ask “Resize and start this box at this rate? It is not running now and bills once it starts.” If `target.endsAllowance` is true, ask separately to permanently give up grandfathered free disk above 20 GB, even for compute-only changes. Offer to keep the current size.

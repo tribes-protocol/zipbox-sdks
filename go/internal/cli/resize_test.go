@@ -40,6 +40,8 @@ func TestSizeFlags(t *testing.T) {
 	for _, tc := range []struct{ flags, want string }{
 		{"--size xs", `{"tier":"xs"}`},
 		{"--vcpus 3 --mem 4 --disk 80", `{"machineSize":{"vcpus":3,"memMib":4096,"diskGb":80}}`},
+		{"--vcpus 8 --mem 32 --disk 20", `{"machineSize":{"vcpus":8,"memMib":32768,"diskGb":20}}`},
+		{"--vcpus 9 --mem 32 --disk 20", ""}, {"--vcpus 8 --mem 34 --disk 20", ""},
 		{"--tier s", ""}, {"--size xxl", ""}, {"--size s --vcpus 2 --mem 4 --disk 80", ""},
 		{"--mem 2", ""}, {"--vcpus 2 --mem 3 --disk 20", ""}, {"--vcpus 2 --mem 4 --disk 320", ""},
 	} {

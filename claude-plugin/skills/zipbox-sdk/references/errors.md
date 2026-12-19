@@ -64,7 +64,7 @@ The SDKs raise it as one error type carrying the same fields, the CLI prints it 
 
 The request does not match the contract: a missing or malformed field, a relative path sent to a box route, a body over 250 MiB, or both `cmd` and `argv` in one exec. The `message` names the field. Fix the request; retrying it unchanged fails the same way.
 
-For [resize](https://zipbox.ai/docs/lifecycle.md#resize), check for a preset mixed with explicit dimensions, an invalid step, disk shrink, growth beyond 300 GB or a missing acknowledgement. A larger existing disk may be kept.
+For a custom size, send 1–8 vCPUs, 2048–32768 MiB of RAM in 2048 MiB steps and 20–300 GB of disk in 20 GB steps. Omit the preset. On [resize](https://zipbox.ai/docs/lifecycle.md#resize), check for a disk shrink or missing acknowledgement. You can keep a larger existing disk.
 
 ## unauthorized
 
@@ -90,9 +90,9 @@ No such box (or it is not yours), no such command id, or no such file. Box ids c
 
 ## conflict
 
-The box or resource is in a state that does not allow this: resuming a box that is already running, restarting one that is paused, resizing during a resize, a file operation whose destination exists. Read the box (`GET /sandbox/:id`) and act on its `status`. An SDK `pause` that is waiting for the box to read paused raises `conflict`, not retryable, when the box reads running again: its pause was cancelled (`cancelTransition`) or did not take effect.
+The box or resource is in a state that does not allow this: resuming a box that is already running, restarting one that is paused, a file operation whose destination exists. Read the box (`GET /sandbox/:id`) and act on its `status`. An SDK `pause` that is waiting for the box to read paused raises `conflict`, not retryable, when the box reads running again: its pause was cancelled (`cancelTransition`) or did not take effect.
 
-While a resize is in progress, pause, stop, restart and resume return `409 conflict` with `retryable: true`. Wait for the resize to finish, then retry the same request. If the resize is waiting for capacity, use Cancel (`cancelTransition`) to end the wait. Delete interrupts the resize. An unapplied size is never billed.
+While a resize is in progress, pause, stop, restart and resume return `409 conflict` with `retryable: true`. Wait for the resize to finish, then retry the same request. If the resize is waiting for capacity, use Cancel (`cancelTransition`) to end the wait. Delete interrupts the resize. An unapplied size is never billed. A resize sent while the box has another change or a software update in flight gets the same answer. The SDKs do not send these again for you.
 
 Another retryable conflict is a create of a name that a box of yours still holds while it is being deleted. It carries `retryable: true` and `retryAfterMs`, and the SDKs send the create again after that, with the same `Idempotency-Key`. The name is free once the delete lands ([Delete](https://zipbox.ai/docs/http-api.md#delete)). A name held by another account, or by a box of yours that is not being deleted, is a `conflict` that is not retryable.
 
@@ -102,7 +102,7 @@ The approved resize no longer matches the box or price. Show `error.preview` wit
 
 ## machine_size_unplaceable
 
-No compatible host can fit this shape. Choose a different size. Temporary lack of capacity returns `503 unavailable` instead. Back off with jitter and honor `Retry-After` on retryable failures.
+No compatible host can hold the requested size. The resize leaves your machine untouched. Choose a different size. If compatible hosts are just full, the resize returns [503 unavailable](#unavailable) instead. Try again later or keep the current size.
 
 ## rate_limited
 
@@ -140,7 +140,7 @@ A [fork](https://zipbox.ai/docs/fork.md) asked for a name that is in use: a box 
 
 ## source_unsupported
 
-The source is a kind of box a [fork](https://zipbox.ai/docs/fork.md) does not support. Answered as `409` before anything happens: an external machine, a warm-pool box, a company-runtime box, a dedicated enterprise box or a legacy tier. Raised as a fork's `error.code` when the copy found a filesystem layout it does not support (an unexpected mount layout, a platform path replaced by a link, a filesystem it cannot repair); the source was resumed if the fork had paused it. A host that cannot fork yet answers `503 unavailable` instead, which is retried.
+The source is a kind of box a [fork](https://zipbox.ai/docs/fork.md) does not support. Answered as `409` before anything happens: an external machine, a warm-pool box, a company-runtime box, a dedicated enterprise box, a box with a disk over 300 GB, or one whose disk is not a multiple of 20 GB ([resize](https://zipbox.ai/docs/lifecycle.md#resize) it first). Raised as a fork's `error.code` when the copy found a filesystem layout it does not support (an unexpected mount layout, a platform path replaced by a link, a filesystem it cannot repair); the source was resumed if the fork had paused it. A host that cannot fork yet answers `503 unavailable` instead, which is retried.
 
 ## source_busy
 
@@ -176,7 +176,9 @@ A [fork](https://zipbox.ai/docs/fork.md) ended `failed` because the new box's fi
 
 ## unavailable
 
-A temporary failure on our side: capacity, maintenance, or a dependency that is down. Retry with exponential backoff and jitter; the SDKs do. The `message` says when it is maintenance. When a size is full, the `message` names it and the sizes that have room right now, so you can create at another size instead of waiting.
+A temporary failure can mean a full fleet, maintenance or an unavailable dependency. Honor `Retry-After` and use exponential backoff with jitter when retrying.
+
+When a custom create has no room, API keys and SDKs receive `503 unavailable` with “No host capacity available” and `Retry-After`. A preset refusal may list other public sizes with room. The dashboard receives `503 no_capacity` and shows the size you picked. Choose another size or try again later.
 
 ## Box-side errors
 

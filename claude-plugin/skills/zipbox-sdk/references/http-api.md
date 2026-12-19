@@ -106,15 +106,15 @@ Other fields are internal and may change without notice.
 
 `readiness` (on `GET /sandbox/:id`, `GET /sandbox/:id/wait` and the lifecycle answers) says whether the box will answer. It is what every SDK wait reads:
 
-| `readiness`      | Means                                                                                                                                                  | A wait                                  |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------- |
-| `ready`          | Running, and its connection gate passed                                                                                                                | Returns                                 |
-| `settling`       | Coming up, going through a change, or not connectable yet. Every transient is here: no room, a host offline, a busy host, an upgrade waiting to resume | Keeps waiting, with no deadline         |
-| `awaits_tailnet` | A private box running with its key that has not joined a tailnet. Only your auth key moves it on                                                       | Returns, so you can connect it          |
-| `paused`         | Paused, with nothing in flight that will resume it                                                                                                     | Raises `box_not_running`, not retryable |
-| `start_failed`   | The server answered its last start (a create or a resume) as failed                                                                                    | Raises `start_failed`, not retryable    |
-| `deleting`       | A delete is in flight                                                                                                                                  | Raises `conflict`, not retryable        |
-| `gone`           | It will not come back                                                                                                                                  | Raises `conflict`, not retryable        |
+| `readiness`      | Means                                                                                                                                                | A wait                                  |
+| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------- |
+| `ready`          | Running, and its connection gate passed                                                                                                              | Returns                                 |
+| `settling`       | Coming up, going through a change, or not connectable yet. Every transient is here: no room, a host offline, a busy host, a resize waiting to resume | Keeps waiting, with no deadline         |
+| `awaits_tailnet` | A private box running with its key that has not joined a tailnet. Only your auth key moves it on                                                     | Returns, so you can connect it          |
+| `paused`         | Paused, with nothing in flight that will resume it                                                                                                   | Raises `box_not_running`, not retryable |
+| `start_failed`   | The server answered its last start (a create or a resume) as failed                                                                                  | Raises `start_failed`, not retryable    |
+| `deleting`       | A delete is in flight                                                                                                                                | Raises `conflict`, not retryable        |
+| `gone`           | It will not come back                                                                                                                                | Raises `conflict`, not retryable        |
 
 `readiness` is computed only where the connection gate runs: `GET /sandbox/:id`, `GET /sandbox/:id/wait` and the answers of create, pause and resume. `GET /sandbox` does not run that gate for every row, so it carries `phase` and `allowedActions` but no `readiness`: the same box never reads `ready` on one route and `settling` on the other. `readiness` is `ready` only when `ready` is true; `ready` can be true while `readiness` is still `settling` (a restart that has not taken the box down yet). Wait on `readiness`.
 
@@ -171,7 +171,7 @@ The token is the same every time you ask (it is derived from your key and the bo
 
 ## Create a box
 
-Use a `tier` preset for compute with 20 GB of disk, or send a complete `machineSize`, for example `{"vcpus":3,"memMib":4096,"diskGb":80}`. Sending both is invalid. See [sizes and units](https://zipbox.ai/docs/lifecycle.md#create-a-box).
+Use a `tier` preset for compute with 20 GB of disk, or send a complete `machineSize`, for example `{"vcpus":8,"memMib":32768,"diskGb":20}`. Sending both is invalid. See [sizes and units](https://zipbox.ai/docs/lifecycle.md#create-a-box).
 
 ```sh
 curl -X POST https://api.tribes.xyz/sandbox/identity/claim \

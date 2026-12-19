@@ -48,7 +48,7 @@ Each key may make **600 requests per minute** to the control plane. Past that th
 
 ## OAuth rows
 
-When you connect an app through OAuth (Claude, Codex, or any MCP client that registers itself), the consent mints a key of kind `oauth`, listed as `<client name> (OAuth)` - for example "Claude (OAuth)". Delete it to disconnect that app; its next call fails with `401` and it asks you to sign in again. Keys made by `zipbox login` are listed with kind `cli`. See [OAuth](https://zipbox.ai/docs/oauth.md).
+When you connect an app through OAuth (Claude, Codex, or any MCP client that registers itself), the consent mints a key of kind `oauth`, listed as `<client name> (OAuth)` - for example "Claude (OAuth)". Delete it to disconnect that app; its next call fails with `401` and it asks you to sign in again. Keys made by `zipbox login` are listed with kind `cli`. The Mac app's key is listed as "Zipbox for Mac" and the date. See [OAuth](https://zipbox.ai/docs/oauth.md).
 
 ## Check which key you are using
 
